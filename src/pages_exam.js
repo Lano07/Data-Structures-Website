@@ -50,25 +50,60 @@
   CL.pages["written-"] = { nav: "train", draw: function (ui, id) {
     var q = byId(id);
     if (!q) return false;
-    var p = ui.page("wr-page narrow"), h = ui.h, st = S();
+    var st = S();
     st.wr = st.wr || {};
     var all = bank(), idx = all.indexOf(q), prevQ = all[idx - 1], nextQ = all[idx + 1];
+    CL.writtenView(ui, q, {
+      eyebrow: '<a href="#written">Written answers</a> · ' + esc(topicName(q.topic)) + " · " + TYPE[q.type],
+      draft: (rec(q.id) || {}).draft || (rec(q.id) || {}).ans || "",
+      keepDraft: function (text) { var r = st.wr[q.id] = st.wr[q.id] || {}; r.draft = text.slice(0, 6000); r.dt = Date.now(); CL.save(true); },
+      save: function (total, points, by, answer) {
+        var r = st.wr[q.id] = st.wr[q.id] || {};
+        var first = !r.done;
+        r.done = 1; r.last = total; r.best = Math.max(r.best || 0, total); r.t = Date.now(); r.by = by; r.ans = answer.slice(0, 6000); r.n = (r.n || 0) + 1;
+        delete r.draft;
+        CL.Progress.log("w");
+        if (first) { var seen = {}; (q.lessons || []).forEach(function (l) { var c = LN.forLesson(l); if (c && !seen[c]) { seen[c] = 1; LN.record(c, total / q.marks >= 0.6, 1); } }); }
+        CL.save();
+      },
+      nav: (prevQ ? '<a class="btn ghost" href="#written-' + prevQ.id + '">← Previous</a>' : "<span></span>") + '<a class="btn ghost" href="#written">All questions</a>' + (nextQ ? '<a class="btn ghost" href="#written-' + nextQ.id + '">Next →</a>' : "<span></span>")
+    });
+  } };
+
+  // One written question: the answer box, then marking against its scheme (by the student, or strictly by the tutor),
+  // the ideal answer and, for code, Test my code. The written-answer bank uses it, and so does redoing one part of a mock
+  // paper (pages_cw2.js). o holds: eyebrow (HTML); title and origin (text; they default to the question's first line and
+  // "Original practice question"); context, blocks of Markdown shown above the question ({ label, md }: a paper
+  // question's stem and the earlier parts this one builds on), with label, the part's own label; draft, the answer
+  // being written, and keepDraft(text); save(total, points, by, answer) once it is marked, where points holds the marks
+  // for each point of the scheme; scoreNote(total), HTML after the score; nav (HTML at the foot); tutor (where the
+  // student is, for the tutor).
+  CL.writtenView = function (ui, q, o) {
+    var p = ui.page("wr-page narrow"), h = ui.h;
     var marked = null, t0 = Date.now(), timer = null;
-    ui.setTutor("home", "Written answer: " + firstLine(q.q), function () {
-      var s = ui.progressText() + "\n\nThe student is answering a written practice question (" + q.marks + " marks):\n" + q.q;
+    ui.setTutor("home", (o.title || "Written answer: " + firstLine(q.q)), function () {
+      var s = ui.progressText() + "\n\n" + (o.tutor || "The student is answering a written practice question") + " (" + q.marks + " marks):\n" +
+        (o.context || []).map(function (c) { return (c.label ? c.label + " " : "") + c.md + "\n\n"; }).join("") + (o.label ? o.label + " " : "") + q.q;
       s += marked ? "\n\nIt has been marked: " + marked.total + "/" + q.marks + ". The marking scheme: " + q.rubric.map(function (r) { return r.pts + " mark(s): " + r.text; }).join(" | ") + "\nThe model answer: " + q.answer : "\n\nThey have NOT been marked yet: do not give the answer or the marking scheme; give hints only.";
       return s;
     });
-    p.innerHTML = '<div class="eyebrow"><a href="#written">Written answers</a> · ' + esc(topicName(q.topic)) + " · " + TYPE[q.type] + "</div>" +
-      '<h1 class="title wr-t">' + esc(firstLine(q.q).replace(/\.$/, "").slice(0, 90)) + (firstLine(q.q).length > 90 ? "…" : "") + "</h1>" +
-      '<div class="wr-head"><span class="chip">' + q.marks + " marks</span><span class=\"muted small\">Suggested time " + q.minutes + ' min</span><span class="wr-clock" aria-live="off"></span><span class="wr-orig small muted">Original practice question</span></div>';
+    p.innerHTML = '<div class="eyebrow">' + o.eyebrow + "</div>" +
+      '<h1 class="title wr-t">' + (o.title ? esc(o.title) : esc(firstLine(q.q).replace(/\.$/, "").slice(0, 90)) + (firstLine(q.q).length > 90 ? "…" : "")) + "</h1>" +
+      '<div class="wr-head"><span class="chip">' + q.marks + " marks</span><span class=\"muted small\">Suggested time " + q.minutes + ' min</span><span class="wr-clock" aria-live="off"></span><span class="wr-orig small muted">' + esc(o.origin || "Original practice question") + "</span></div>";
     var qbox = h("div", "wr-qbox md");
+    (o.context || []).forEach(function (c) {
+      var cx = h("div", "wr-ctx");
+      if (c.label) cx.appendChild(h("div", "wr-plabel", esc(c.label)));
+      cx.appendChild(CL.renderMd(c.md, ui.mdHooks({ noRun: true })));
+      qbox.appendChild(cx);
+    });
+    if (o.label) qbox.appendChild(h("div", "wr-plabel wr-now", esc(o.label)));
     qbox.appendChild(CL.renderMd(q.q, ui.mdHooks({ noRun: true })));
     p.appendChild(qbox);
     var ansWrap = h("div", "wr-ans");
     ansWrap.innerHTML = '<label class="wr-lab" for="wr-in">Your answer</label><p class="small muted">' + (q.type === "code" ? "Write the code as you would on paper, without running it. You can test it after marking." : "Write it as you would in the exam: complete sentences, tables and steps where they help.") + "</p>";
     p.appendChild(ansWrap);
-    var saved = (rec(q.id) || {}).draft || (rec(q.id) || {}).ans || "";
+    var saved = o.draft || "";
     var ed = null, ta = null;
     if (q.type === "code") {
       var host = h("div", "wr-ed");
@@ -84,7 +119,7 @@
     }
     function answer() { return ed ? ed.getValue() : ta.value; }
     var draftT = null;
-    function keepDraft() { clearTimeout(draftT); draftT = setTimeout(function () { var r = st.wr[q.id] = st.wr[q.id] || {}; r.draft = answer().slice(0, 6000); r.dt = Date.now(); CL.save(true); }, 800); }
+    function keepDraft() { clearTimeout(draftT); draftT = setTimeout(function () { o.keepDraft(answer()); }, 800); }
     if (ed) ed.onChange(keepDraft); else ta.addEventListener("input", keepDraft);
     var acts = h("div", "btns wr-acts");
     acts.innerHTML = (CL.Tutor && CL.Tutor.ready ? '<button type="button" class="btn primary" data-ai>Mark it strictly (tutor)</button>' : "") +
@@ -100,7 +135,7 @@
     var res = h("div", "wr-res");
     p.appendChild(res);
     var nav = h("div", "wr-nav");
-    nav.innerHTML = (prevQ ? '<a class="btn ghost" href="#written-' + prevQ.id + '">← Previous</a>' : "<span></span>") + '<a class="btn ghost" href="#written">All questions</a>' + (nextQ ? '<a class="btn ghost" href="#written-' + nextQ.id + '">Next →</a>' : "<span></span>");
+    nav.innerHTML = o.nav || "";
     p.appendChild(nav);
     // a running clock against the suggested time
     var clock = p.querySelector(".wr-clock");
@@ -140,18 +175,10 @@
       }
       return box;
     }
-    function save(total, by) {
-      var r = st.wr[q.id] = st.wr[q.id] || {};
-      var first = !r.done;
-      r.done = 1; r.last = total; r.best = Math.max(r.best || 0, total); r.t = Date.now(); r.by = by; r.ans = answer().slice(0, 6000); r.n = (r.n || 0) + 1;
-      delete r.draft;
-      CL.Progress.log("w");
-      if (first) { var seen = {}; (q.lessons || []).forEach(function (l) { var c = LN.forLesson(l); if (c && !seen[c]) { seen[c] = 1; LN.record(c, total / q.marks >= 0.6, 1); } }); }
-      CL.save();
-    }
+    function save(total, points, by) { clearTimeout(draftT); o.save(total, points, by, answer()); }
     function showScore(total, rows, by, extra) {
       marked = { total: total };
-      res.innerHTML = '<div class="wr-score"><b>' + total + "</b> / " + q.marks + ' <span class="muted small">' + (by === "ai" ? "marked strictly by the tutor against the scheme" : "your own marking against the scheme") + "</span></div>" +
+      res.innerHTML = '<div class="wr-score"><b>' + total + "</b> / " + q.marks + ' <span class="muted small">' + (by === "ai" ? "marked strictly by the tutor against the scheme" : "your own marking against the scheme") + "</span>" + (o.scoreNote ? o.scoreNote(total) : "") + "</div>" +
         '<ul class="wr-rub">' + rows.map(function (r) { return '<li class="' + (r.got >= r.pts ? "ok" : r.got > 0 ? "part" : "no") + '"><span class="wr-pts">' + r.got + "/" + r.pts + '</span><span>' + esc(r.text) + (r.reason ? '<span class="wr-why">' + esc(r.reason) + "</span>" : "") + "</span></li>"; }).join("") + "</ul>" + (extra || "");
       res.appendChild(ideal());
       res.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -175,7 +202,7 @@
         if (b) { var i = +b.getAttribute("data-i"); got[i] = +b.getAttribute("data-v"); b.parentNode.querySelectorAll("button").forEach(function (x) { x.classList.toggle("on", x === b); }); return; }
         if (e.target.closest("[data-done]")) {
           var total = got.reduce(function (a, x) { return a + x; }, 0);
-          save(total, "self");
+          save(total, got.slice(), "self");
           showScore(total, q.rubric.map(function (r, i) { return { pts: r.pts, text: r.text, got: got[i] }; }), "self");
         }
       });
@@ -198,7 +225,7 @@
           return { pts: r.pts, text: r.text, got: got, reason: String(pnt.reason || "").slice(0, 300) };
         });
         var total = rows.reduce(function (a, r) { return a + r.got; }, 0);
-        save(total, "ai");
+        save(total, rows.map(function (r) { return r.got; }), "ai");
         showScore(total, rows, "ai", '<div class="wr-sum">' + (j.summary ? "<p>" + esc(String(j.summary).slice(0, 800)) + "</p>" : "") + (j.fix ? "<p><b>Fix first:</b> " + esc(String(j.fix).slice(0, 400)) + "</p>" : "") +
           '<p class="small muted">The tutor marks against the scheme above. If a decision looks wrong to you, compare your answer with the ideal answer below; the scheme is what counts.</p></div>');
       }).catch(function (e) {
@@ -208,7 +235,7 @@
         if (s2) s2.addEventListener("click", selfMark);
       });
     }
-  } };
+  };
 
   // ---------------------------------------------------------------- exam review
   CL.pages["exam-review"] = { nav: "train", draw: function (ui) {

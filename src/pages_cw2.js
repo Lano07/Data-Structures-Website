@@ -1,7 +1,8 @@
-/* COMP 2611 Code Lab — Coursework Exam #2: its page (what the course says to expect, the topics and their marks, the
-   mock papers, the plan) and the mock papers themselves, sat like the real one: 4 short-answer questions, 40 marks,
-   90 minutes. You write every part, then mark it against its marking scheme (yourself, or the tutor), and see your
-   score for each area of the outline. The questions are original, written for this site; none is from a past paper. */
+/* COMP 2611 Code Lab — written mock papers: Coursework Exam #2's page (what the course said to expect, the topics and
+   their marks, its mock papers, its plan), the final exam revision page (whole-course papers, the plan, more practice),
+   and the papers themselves, sat like the real thing: 4 short-answer questions, 40 marks, 90 minutes. You write every
+   part, then mark it against its marking scheme (yourself, or the tutor), and see your score for each area. The
+   questions are original, written for this site; none is from a past paper. */
 (function (CL) {
   "use strict";
   var esc = CL.esc, LN = CL.Learn;
@@ -29,7 +30,7 @@
   function store() {
     var s = S();
     s.cw2 = s.cw2 || {};
-    ["drafts", "att", "run", "marks"].forEach(function (k) { s.cw2[k] = s.cw2[k] || {}; });
+    ["drafts", "att", "run", "marks", "mt", "redo"].forEach(function (k) { s.cw2[k] = s.cw2[k] || {}; });
     return s.cw2;
   }
   function allParts(pp) { var out = []; pp.questions.forEach(function (q) { out = out.concat(q.parts); }); return out; }
@@ -40,6 +41,16 @@
     return d < 0 ? "was on " + CW2.when.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" }) : d === 0 ? "is today" : d === 1 ? "is tomorrow" : "is in " + d + " days";
   };
   CW2.best = function (pid) { var a = store().att[pid]; return a ? a.best : null; };
+  // where a paper's latest sitting stands: "writing" (the clock is running), "unmarked" (finished, and its answers wait
+  // to be marked, even after leaving the page), or "" (no sitting, or it has been marked). Sittings finished before
+  // run.marked existed count as marked when a result was saved after they ended.
+  function sitting(pid) {
+    var st = store(), run = st.run[pid], a = st.att[pid];
+    if (!run || !run.t0) return "";
+    if (!run.done) return "writing";
+    return run.marked || (a && a.t >= (run.t1 || run.t0)) ? "" : "unmarked";
+  }
+  function sumOf(arr) { return arr.reduce(function (t, v) { return t + v; }, 0); }
   CW2.sat = function (pid) { return !!store().att[pid]; };
   function fmtClock(ms) { var neg = ms < 0, s = Math.floor(Math.abs(ms) / 1000); return (neg ? "+" : "") + Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
 
@@ -53,6 +64,12 @@
     p.innerHTML = '<div class="eyebrow">Coursework Exam #2 · ' + CW2.weight + " of your grade</div>" +
       '<h1 class="title">Coursework Exam #2 ' + esc(CW2.daysText()) + "</h1>" +
       '<p class="lede"><b>' + esc(CW2.when.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" })) + ", " + esc(CW2.time) + "</b> (90 minutes), <b>" + esc(CW2.where) + "</b>. " + esc(CW2.format) + ". This page has everything for it: what is on it, three mock papers in its format, and a day-by-day plan.</p>";
+    if (Date.now() > CW2.when.getTime() + CW2.minutes * 60000) {
+      var over = h("a", "cw2-banner");
+      over.href = "#final";
+      over.innerHTML = "<b>Coursework Exam #2 is over</b><span>Its mock papers are still good practice for the final: they cover lists, trees, heaps, hashing and graphs. The final exam revision page has whole-course papers too.</span><span class=\"btn primary small\">Final exam revision</span>";
+      p.appendChild(over);
+    }
     // what is on it
     var on = h("section", "cw-card");
     on.innerHTML = '<h2>What is on it</h2><p class="small muted">From the course\'s "what to expect" sheet. The marks are approximate.</p>' +
@@ -66,12 +83,7 @@
     // the mock papers
     var mp = h("section", "cw-card");
     mp.innerHTML = '<h2>Mock papers in the same format</h2><p class="small muted">Each paper has 4 questions and 40 marks, split like the real exam: Q1 linked lists, stacks and queues (9), Q2 binary trees and BSTs (11), Q3 heaps and priority queues (10), Q4 hashing and graphs (7) plus performance analysis (3). Sit one in 90 minutes, then mark it against its marking scheme. Original questions written for this site, checked by compiling every code answer.</p>' +
-      '<div class="cw-papers">' + D.papers.map(function (pp) {
-        var a = st.att[pp.id], run = st.run[pp.id];
-        return '<div class="cw-paper"><div class="cw-paper-t"><b>Mock paper ' + esc(pp.id) + '</b><span class="small muted">' + pp.questions.length + " questions · " + pp.marks + " marks · " + pp.minutes + " minutes</span></div>" +
-          '<div class="cw-paper-s">' + (a ? "Best: <b>" + a.best + "/" + pp.marks + "</b>" + (a.n > 1 ? " · sat " + a.n + " times" : "") : run && run.t0 ? "In progress" : "Not sat yet") + "</div>" +
-          '<div class="btns"><a class="btn primary" href="#cw2-' + pp.id + '">' + (run && run.t0 && !run.done ? "Carry on" : a ? "Sit it again" : "Sit it") + '</a><a class="btn ghost small" href="#cw2-' + pp.id + '" data-print="' + pp.id + '">Print it</a></div></div>';
-      }).join("") + "</div>";
+      paperCards(EXAMS.cw2);
     p.appendChild(mp);
     mp.addEventListener("click", function (e) { var b = e.target.closest("[data-print]"); if (b) { st.printNext = b.getAttribute("data-print"); CL.save(true); } });
     // the plan and quick practice
@@ -94,25 +106,222 @@
     p.appendChild(adv);
   } };
 
+  // ---------------------------------------------------------------- the sets of written papers
+  // Coursework Exam #2's mock papers, and the whole-course papers for the final. They share one store (paper and part
+  // ids are unique across the sets), so progress, backups and merging treat them alike.
+  function setOf(key) { return (window.CODELAB_DATA && window.CODELAB_DATA[key]) || { areas: [], papers: [] }; }
+  var FINAL_LINKS = {
+    core: [["l", "b1-addresses"], ["l", "b4-pitfalls"], ["l", "d1-how-recursion-works"], ["l", "d2-recursion-lists"], ["l", "c5-more-ops"]],
+    trees: [["l", "f1-terminology"], ["l", "f3-tree-code"], ["l", "f4-level-order-types"], ["l", "g4-deletion"], ["l", "h2-heapify-build"], ["l", "h4-insert-priority"]],
+    hashgraph: [["l", "i2-probing"], ["l", "i3-chaining-strings"], ["l", "j1-graph-basics"], ["l", "j3-bfs-dfs"], ["l", "j5-mst"]],
+    sortperf: [["l", "k1-simple-sorts"], ["l", "k2-merge-sort"], ["l", "k3-quick-sort"], ["l", "m3-binary-search"], ["l", "k4-sorting-performance"]]
+  };
+  function exam(key, o) {
+    o.key = key;
+    o.data = function () { return setOf(key); };
+    o.paper = function (id) { return o.data().papers.filter(function (x) { return x.id === id; })[0] || null; };
+    o.area = function (id) { return o.data().areas.filter(function (a) { return a.id === id; })[0] || { id: id, title: id, marks: 0 }; };
+    return o;
+  }
+  var EXAMS = CL.Papers = {
+    cw2: exam("cw2", { hub: "#cw2", hubName: "Coursework Exam #2", route: "cw2-", plan: "#path-cw2", links: CW2.links, origin: "Original questions in the format of the course's outline",
+      paperName: function (pp) { return "Mock paper " + pp.id; } }),
+    final: exam("final", { hub: "#final", hubName: "Final exam revision", route: "final-", plan: "#path-final", links: FINAL_LINKS, origin: "Original questions in the short-answer style of the coursework exams",
+      paperName: function (pp) { return "Whole-course paper " + pp.id.replace(/^F/, ""); } })
+  };
+  // the cards for a set's papers, with each one's best score; "Print it" opens the paper and prints its questions
+  function paperCards(ex) {
+    var st = store();
+    return '<div class="cw-papers">' + ex.data().papers.map(function (pp) {
+      var a = st.att[pp.id], s = sitting(pp.id);
+      return '<div class="cw-paper"><div class="cw-paper-t"><b>' + esc(ex.paperName(pp)) + '</b><span class="small muted">' + pp.questions.length + " questions · " + pp.marks + " marks · " + pp.minutes + " minutes</span></div>" +
+        '<div class="cw-paper-s">' + (s === "writing" ? "In progress" : s === "unmarked" ? "<b>Finished, not marked yet</b>" : a ? "Best: <b>" + a.best + "/" + pp.marks + "</b>" + (a.n > 1 ? " · sat " + a.n + " times" : "") : "Not sat yet") + "</div>" +
+        '<div class="btns"><a class="btn primary" href="#' + ex.route + pp.id + '">' + (s === "writing" ? "Carry on" : s === "unmarked" ? "Mark it" : a ? "Sit it again" : "Sit it") + '</a><a class="btn ghost small" href="#' + ex.route + pp.id + '" data-print="' + pp.id + '">Print it</a></div></div>';
+    }).join("") + "</div>";
+  }
+  function wirePrint(el) { el.addEventListener("click", function (e) { var b = e.target.closest("[data-print]"); if (b) { store().printNext = b.getAttribute("data-print"); CL.save(true); } }); }
+
+  // ---------------------------------------------------------------- the final exam revision page
+  CL.pages.final = { nav: "train", draw: function (ui) {
+    var p = ui.page("cw-page"), h = ui.h, ex = EXAMS.final, F = ex.data(), when = LN.examDate(), d = daysTo(when);
+    ui.setTutor("home", "Final exam revision", function () {
+      return ui.progressText() + "\n\nThe student is on the final exam revision page. Their final exam date (set on the Progress page): " + when.toString().slice(0, 21) +
+        ". It offers whole-course practice papers in the short-answer style of the coursework exams (the official format of the final may differ), the week-by-week plan, and more practice.";
+    });
+    p.innerHTML = '<div class="eyebrow">Final exam revision</div><h1 class="title">' + (d < 0 ? "Your final exam has passed" : d === 0 ? "Your final exam is today" : d === 1 ? "Your final exam is tomorrow" : "Your final exam is in " + d + " days") + "</h1>" +
+      '<p class="lede"><b>' + esc(when.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" })) + ", " + esc(when.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })) + "</b>. The final covers the whole course. Everything for it is here: where you lose marks, whole-course papers, the week-by-week plan, and more practice. <a href=\"#progress\">Change the date</a> if yours is different.</p>";
+    p.appendChild(weakCard(ui));
+    var mp = h("section", "cw-card");
+    mp.innerHTML = "<h2>Whole-course papers</h2>" +
+      '<p class="small muted">4 questions, 40 marks, 90 minutes, in the short-answer style of the coursework exams: Q1 pointers, recursion and linked lists, Q2 trees, BSTs and heaps, Q3 hashing and graphs (with spanning trees), Q4 sorting, searching and performance. The real final may be laid out differently, but its topics are the whole course. Original questions; every code answer is compiled with g++.</p>' +
+      paperCards(ex) +
+      "<h3>Also good practice</h3><p class=\"small\">The <a href=\"#cw2\">Coursework Exam #2 mock papers</a> cover linked lists, stacks and queues, trees, heaps, hashing and graphs in the same format.</p>" + paperCards(EXAMS.cw2);
+    wirePrint(mp);
+    p.appendChild(mp);
+    var on = h("section", "cw-card");
+    on.innerHTML = "<h2>The four areas of these papers</h2><p class=\"small muted\">Where each area is taught. <a href=\"#learn\">All lessons</a></p>" +
+      '<div class="cw-areas">' + F.areas.map(function (a) {
+        return '<div class="cw-area"><div class="cw-area-h"><b>' + esc(a.title) + '</b><span class="cw-area-m">' + a.marks + " marks a paper</span></div>" +
+          '<div class="cw-area-l">' + (FINAL_LINKS[a.id] || []).map(function (x) { return '<a href="#l-' + x[1] + '">' + esc(lessonTitle(x[1])) + "</a>"; }).join("") + "</div></div>";
+      }).join("") + "</div>";
+    p.appendChild(on);
+    var path = LN.paths().filter(function (x) { return x.id === "final"; })[0], pd = 0, pt = 0;
+    if (path) path.groups.forEach(function (g) { pt += g.steps.length; pd += g.steps.filter(LN.stepDone).length; });
+    var pl = h("section", "cw-card");
+    pl.innerHTML = "<h2>The week-by-week plan</h2><p>Five weeks ending on your exam date: find your weak spots, revise each topic until it is Good, then sit full papers under time. Every step ticks itself off as you work.</p>" +
+      (path ? '<div class="pg-planbar"><div class="bar"><i style="width:' + (pt ? Math.round(100 * pd / pt) : 0) + '%"></i></div><span>' + pd + " of " + pt + " steps done</span></div>" : "") +
+      '<div class="btns"><a class="btn blue" href="#path-final">Open the plan</a>' + (CL.store.path === "final" ? "" : '<button type="button" class="btn" data-pick>Make it my plan</button>') + "</div>";
+    pl.addEventListener("click", function (e) { if (e.target.closest("[data-pick]")) { CL.store.path = "final"; CL.save(); ui.toast("Plan chosen. Its next step shows on the home page."); ui.route(); } });
+    p.appendChild(pl);
+    var more = h("section", "cw-card");
+    more.innerHTML = '<h2>More practice</h2><ul class="cw-list">' +
+      '<li><a href="#diag">The diagnostic test</a>: find the topics to fix first.</li>' +
+      '<li><a href="#exam">Mock exams</a>: the whole course as timed multiple choice, with marks by topic.</li>' +
+      '<li><a href="#written">Written answers</a>: single exam-style questions, marked against a scheme.</li>' +
+      '<li><a href="#cards">Flashcards</a>: terms, costs and code, with spaced repetition.</li>' +
+      '<li><a href="#boss">Boss Battles</a>: one boss per topic, then the Final Exam boss.</li>' +
+      '<li><a href="#exam-review">Exam technique</a>: answer formats, handwritten C++ and timing.</li></ul>';
+    p.appendChild(more);
+  } };
+
+  // ---------------------------------------------------------------- where marks are lost, and redoing one part
+  // Every part marked so far, in either set of papers, counts once with its latest mark (from a sitting or a redo),
+  // under the topic it tests. Redoing a part replaces its mark, so a topic climbs as its parts are put right.
+  var SETS = ["final", "cw2"];
+  function eachPart(fn) {
+    SETS.forEach(function (k) {
+      var ex = EXAMS[k];
+      ex.data().papers.forEach(function (pp) { pp.questions.forEach(function (q) { q.parts.forEach(function (x) { fn({ ex: ex, pp: pp, q: q, x: x }); }); }); });
+    });
+  }
+  function findPart(id) { var out = null; eachPart(function (r) { if (r.x.id === id) out = r; }); return out; }
+  function topicTitle(t) { var x = CL.Train && CL.Train.topicById[t]; return x ? x.title : t; }
+  function partName(r) { return r.ex.paperName(r.pp) + ", question " + r.q.q + " (" + r.x.part + ")"; }
+  // a question's first line of text (no code, no Markdown), to recognise it by
+  function gist(md) {
+    var line = String(md).replace(/```[\s\S]*?```/g, "\n").split("\n").map(function (l) { return l.trim(); }).filter(Boolean)[0] || "";
+    line = line.replace(/\*\*|`/g, "").replace(/^\(i\)\s*/, "");
+    return line.length > 110 ? line.slice(0, 106).replace(/\s+\S*$/, "") + " …" : line;
+  }
+  function weakSpots() {
+    var st = store(), by = {}, papers = {}, n = 0;
+    eachPart(function (r) {
+      var m = st.marks[r.x.id];
+      if (!m || m.length !== r.x.rubric.length) return;
+      r.got = sumOf(m);
+      n++;
+      papers[r.pp.id] = 1;
+      var t = by[r.x.topic] = by[r.x.topic] || { id: r.x.topic, got: 0, of: 0, lost: [] };
+      t.got += r.got; t.of += r.x.marks;
+      if (r.got < r.x.marks) t.lost.push(r);
+    });
+    var topics = Object.keys(by).map(function (k) { return by[k]; });
+    // within a topic, the part with the smallest share of its marks first; topics weakest first, then the most marks lost
+    topics.forEach(function (t) { t.lost.sort(function (a, b) { return a.got / a.x.marks - b.got / b.x.marks || b.x.marks - a.x.marks; }); });
+    topics.sort(function (a, b) { return a.got / a.of - b.got / b.of || (b.of - b.got) - (a.of - a.got); });
+    return { n: n, papers: Object.keys(papers).length, topics: topics, by: by };
+  }
+  // the parts to redo, weakest topic first
+  function redoQueue() { var out = []; weakSpots().topics.forEach(function (t) { out = out.concat(t.lost); }); return out; }
+  EXAMS.weakSpots = weakSpots;
+  EXAMS.redoQueue = redoQueue;
+  function band(pc) { return pc >= 70 ? "ok" : pc >= 40 ? "mid" : "low"; }
+  function weakCard(ui) {
+    var sec = ui.h("section", "cw-card cw-weak"), w = weakSpots();
+    sec.id = "cw-weak";
+    if (!w.n) {
+      sec.innerHTML = '<h2>Where you lose marks</h2><p class="small muted">Sit any of the papers below and mark it. This card then adds up your marks by topic across every paper you have sat, weakest first, and lists the parts to redo.</p>';
+      return sec;
+    }
+    var lost = w.topics.reduce(function (t, x) { return t + x.lost.length; }, 0);
+    var weak = w.topics.filter(function (t) { return t.lost.length; }), full = w.topics.filter(function (t) { return !t.lost.length; });
+    var untested = (CL.Train ? CL.Train.topics : []).filter(function (t) { return !w.by[t.id]; }).map(function (t) { return t.title; });
+    sec.innerHTML = "<h2>Where you lose marks</h2>" +
+      '<p class="small muted">Your latest mark for each of the ' + w.n + " part" + (w.n > 1 ? "s" : "") + " you have marked, in " + w.papers + " paper" + (w.papers > 1 ? "s" : "") + ", added up by topic, weakest first. " +
+      (lost ? "Open a topic to see the parts where you lost marks. When you redo a part, its new mark replaces the old one." : "You have full marks on every part so far.") + "</p>" +
+      (weak.length ? '<div class="ws-list">' + weak.map(function (t, i) {
+        var pc = Math.round(100 * t.got / t.of);
+        return '<details class="ws-topic"' + (i === 0 ? " open" : "") + '><summary><span class="ws-name">' + esc(topicTitle(t.id)) + '</span><span class="cw-area-m">' + t.got + " / " + t.of + " · " + pc + "%</span>" +
+          '<span class="cw-area-bar ' + band(pc) + '"><i style="width:' + pc + '%"></i></span></summary><div class="ws-body">' + topicBody(ui, t) + "</div></details>";
+      }).join("") + "</div>" : "") +
+      (full.length ? '<p class="small ws-full"><b>Full marks so far:</b> ' + full.map(function (t) { return esc(topicTitle(t.id)) + ' <span class="muted">(' + t.got + "/" + t.of + ")</span>"; }).join(", ") + ".</p>" : "") +
+      (untested.length ? '<p class="small muted ws-untested">Not in any part you have marked yet: ' + esc(untested.join(", ")) + ".</p>" : "");
+    sec.addEventListener("click", function (e) { var a = e.target.closest("[data-train]"); if (a) { (CL.store.trainPref = CL.store.trainPref || {}).mode = a.getAttribute("data-train"); CL.save(); } });
+    return sec;
+  }
+  function topicBody(ui, t) {
+    // the lessons the lost parts point to, the ones pointed to most first
+    var count = {}, order = [], D = window.CODELAB_DATA;
+    t.lost.forEach(function (r) { (r.x.lessons || []).forEach(function (l) { if (!count[l]) { count[l] = 0; order.push(l); } count[l]++; }); });
+    var les = order.filter(function (l) { return D.lessons[l]; }).sort(function (a, b) { return count[b] - count[a]; }).slice(0, 4);
+    return '<div class="cw-k">Redo the parts where you lost marks</div><div class="ws-parts">' + t.lost.map(function (r) {
+        return '<a class="ws-part" href="#redo-' + r.x.id + '"><span class="ws-got">' + r.got + "/" + r.x.marks + '</span><span class="ws-main"><b>' + esc(partName(r)) + '</b><span class="ws-gist">' + esc(gist(r.x.q)) + '</span></span><span class="btn small ws-go">Redo</span></a>';
+      }).join("") + "</div>" +
+      '<p class="ws-revise small">' + (les.length ? "Revise: " + les.map(function (l) { return '<a href="#l-' + l + '">' + esc(lessonTitle(l)) + "</a>"; }).join(" · ") + " · " : "") +
+      '<a href="#train" data-train="' + t.id + '">Practise ' + esc(ui.lcTitle(topicTitle(t.id))) + " in the Trace Trainer</a></p>";
+  }
+
+  // redo one part: the question's stem and the earlier parts it builds on ("the tree from part (a)"), then the part,
+  // answered and marked like a written answer; its new mark replaces the old one
+  CL.pages["redo-"] = { nav: "train", draw: function (ui, id) {
+    var r = findPart(id);
+    if (!r || !CL.writtenView) return false;
+    var st = store(), x = r.x, before = st.marks[x.id], was = before && before.length === x.rubric.length ? sumOf(before) : null;
+    var need = {}, todo = [x];
+    while (todo.length) {
+      (todo.pop().q.match(/part \(([a-e])\)/g) || []).forEach(function (m) {
+        var l = m.charAt(m.length - 2), y = r.q.parts.filter(function (z) { return z.part === l; })[0];
+        if (l < x.part && !need[l] && y) { need[l] = 1; todo.push(y); }
+      });
+    }
+    var context = [];
+    if (r.q.stem) context.push({ label: "Question " + r.q.q, md: r.q.stem });
+    r.q.parts.forEach(function (y) { if (need[y.part]) context.push({ label: "Part (" + y.part + "), which this part builds on", md: y.q }); });
+    var next = redoQueue().filter(function (z) { return z.x.id !== x.id; })[0];
+    CL.writtenView(ui, x, {
+      eyebrow: '<a href="#final">Final exam revision</a> · Redo a part · ' + esc(topicTitle(x.topic)),
+      title: "Redo: " + partName(r),
+      origin: was === null ? "Not marked yet" : "Your last mark: " + was + "/" + x.marks,
+      context: context,
+      label: "(" + x.part + ")",
+      tutor: "The student is redoing one part of " + r.ex.paperName(r.pp) + " (question " + r.q.q + ", part " + x.part + ")",
+      draft: (st.redo[x.id] || {}).draft || "",
+      keepDraft: function (text) { var d = st.redo[x.id] = st.redo[x.id] || {}; d.draft = text.slice(0, 6000); CL.save(true); },
+      save: function (total, points) {
+        var d = st.redo[x.id] = st.redo[x.id] || {}, now = Date.now(), first = !d.n;
+        d.n = (d.n || 0) + 1; d.t = now; d.last = total; d.best = Math.max(d.best || 0, total);
+        delete d.draft;
+        st.marks[x.id] = points.slice();
+        st.mt[x.id] = now;
+        CL.Progress.log("w");
+        // the first redo of a part counts toward the concepts of its lessons
+        if (first) { var seen = {}; (x.lessons || []).forEach(function (l) { var c = LN.forLesson(l); if (c && !seen[c]) { seen[c] = 1; LN.record(c, total / x.marks >= 0.6, 1); } }); }
+        CL.save();
+      },
+      scoreNote: function (total) { return '<div class="small ws-now">' + (was === null ? "This is now the mark for this part in Where you lose marks." : "This part's mark is now " + total + "/" + x.marks + " (it was " + was + "/" + x.marks + ").") + "</div>"; },
+      nav: '<a class="btn ghost" href="#final">← Where you lose marks</a>' + (next ? '<a class="btn ghost" href="#redo-' + next.x.id + '">Next part to redo →</a>' : "<span></span>")
+    });
+  } };
+
   // ---------------------------------------------------------------- a mock paper
-  CL.pages["cw2-"] = { nav: "train", draw: function (ui, id) {
-    var pp = paper(id);
+  function paperPage(ex) { return { nav: "train", draw: function (ui, id) {
+    var pp = ex.paper(id);
     if (!pp) return false;
     var p = ui.page("cw-page cw-sit"), h = ui.h, st = store(), parts = allParts(pp);
-    var run = st.run[pp.id] = st.run[pp.id] || {};
-    var mode = run.t0 && !run.done ? "writing" : "ready", review = false;
+    var run = st.run[pp.id] = st.run[pp.id] || {}, now0 = sitting(pp.id);
+    var mode = now0 === "writing" ? "writing" : now0 === "unmarked" ? "marking" : "ready", review = false;
     var editors = {}, timer = null, draftT = null, marking = null;
     var printNow = st.printNext === pp.id;
     if (printNow) delete st.printNext;
-    ui.setTutor("home", "Coursework Exam #2 mock paper " + pp.id, function () {
-      var s = ui.progressText() + "\n\nThe student is on Coursework Exam #2 mock paper " + pp.id + " (4 short-answer questions, 40 marks, 90 minutes). ";
+    ui.setTutor("home", ex.hubName + ": " + ex.paperName(pp), function () {
+      var s = ui.progressText() + "\n\nThe student is on " + ex.hubName + ", " + ex.paperName(pp) + " (4 short-answer questions, 40 marks, 90 minutes). ";
       if (mode !== "marking") return s + "They have NOT finished it: do not give answers, model answers or marking schemes; if asked, give hints about method only.";
       return s + "They have finished and are marking it against these schemes:\n" + parts.map(function (x) { return "Q" + x.qn + "(" + x.part + "), " + x.marks + " marks: " + x.q.slice(0, 300) + "\nScheme: " + x.rubric.map(function (r) { return r.pts + ": " + r.text; }).join(" | "); }).join("\n\n");
     });
     function head() {
-      return '<div class="eyebrow"><a href="#cw2">Coursework Exam #2</a> · Mock paper ' + esc(pp.id) + "</div>" +
-        '<h1 class="title">Mock paper ' + esc(pp.id) + "</h1>" +
-        '<div class="wr-head"><span class="chip">4 questions</span><span class="chip">' + pp.marks + ' marks</span><span class="chip">90 minutes</span><span class="wr-orig small muted">Original questions in the format of the course\'s outline</span></div>';
+      return '<div class="eyebrow"><a href="' + ex.hub + '">' + esc(ex.hubName) + "</a> · " + esc(ex.paperName(pp)) + "</div>" +
+        '<h1 class="title">' + esc(ex.paperName(pp)) + "</h1>" +
+        '<div class="wr-head"><span class="chip">4 questions</span><span class="chip">' + pp.marks + ' marks</span><span class="chip">90 minutes</span><span class="wr-orig small muted">' + esc(ex.origin) + "</span></div>";
     }
     function draw() {
       if (timer) { clearInterval(timer); timer = null; }
@@ -128,7 +337,7 @@
     // one click handler for every state of the page
     p.addEventListener("click", function (e) {
       var t = e.target;
-      if (t.closest("[data-start]")) { run.t0 = Date.now(); run.done = false; delete run.t1; clearAnswers(); CL.save(); mode = "writing"; draw(); window.scrollTo(0, 0); return; }
+      if (t.closest("[data-start]")) { run = st.run[pp.id] = { t0: Date.now(), done: false }; clearAnswers(); CL.save(); mode = "writing"; draw(); window.scrollTo(0, 0); return; }
       if (t.closest("[data-print]")) { printQuestions(); return; }
       if (t.closest("[data-review]")) { review = true; mode = "marking"; draw(); window.scrollTo(0, 0); return; }
       var jq = t.closest("[data-q]");
@@ -145,10 +354,14 @@
       var ab = t.closest("[data-abandon]");
       if (ab) {
         if (!ab.classList.contains("confirm")) { ab.classList.add("confirm"); ab.textContent = "This clears your answers. Sure?"; return; }
-        clearAnswers(); delete st.run[pp.id]; CL.save(); location.hash = "#cw2";
+        clearAnswers(); delete st.run[pp.id]; CL.save(); location.hash = ex.hub;
         return;
       }
-      if (t.closest("[data-again]")) { clearAnswers(); run = st.run[pp.id] = {}; CL.save(); review = false; mode = "ready"; draw(); window.scrollTo(0, 0); return; }
+      var ag = t.closest("[data-again]");
+      if (ag) {
+        if (!run.marked && !ag.classList.contains("confirm")) { ag.classList.add("confirm"); ag.textContent = "Your marks are not saved. Clear your answers anyway?"; return; }
+        clearAnswers(); run = st.run[pp.id] = {}; CL.save(); review = false; mode = "ready"; draw(); window.scrollTo(0, 0); return;
+      }
       if (marking) marking(e);
     });
 
@@ -169,7 +382,7 @@
     function printQuestions() {
       var box = p.querySelector(".cw-printable") || p.appendChild(h("div", "cw-printable"));
       box.innerHTML = "";
-      box.appendChild(h("div", "cw-print-h", "<b>COMP 2611 · Coursework Exam #2 · Mock paper " + esc(pp.id) + "</b><span>4 questions · 40 marks · 90 minutes · answer every question</span>"));
+      box.appendChild(h("div", "cw-print-h", "<b>COMP 2611 · " + esc(ex.hubName) + " · " + esc(ex.paperName(pp)) + "</b><span>4 questions · 40 marks · 90 minutes · answer every question</span>"));
       pp.questions.forEach(function (q) { box.appendChild(questionBlock(q, false)); });
       document.body.classList.add("cw-printing");
       setTimeout(function () { try { window.print(); } catch (er) { /* printing is not available here */ } document.body.classList.remove("cw-printing"); }, 80);
@@ -179,7 +392,7 @@
       sec.id = "cw-q" + q.q;
       var areas = [];
       q.parts.forEach(function (x) { if (areas.indexOf(x.area) < 0) areas.push(x.area); });
-      sec.appendChild(h("div", "cw-qh", "<h2>Question " + q.q + '</h2><span class="chip">' + q.marks + ' marks</span><span class="cw-qa">' + areas.map(function (a) { return esc(areaOf(a).title); }).join(" · ") + "</span>"));
+      sec.appendChild(h("div", "cw-qh", "<h2>Question " + q.q + '</h2><span class="chip">' + q.marks + ' marks</span><span class="cw-qa">' + areas.map(function (a) { return esc(ex.area(a).title); }).join(" · ") + "</span>"));
       if (q.stem) { var stem = CL.renderMd(q.stem, ui.mdHooks({ noRun: true })); stem.classList.add("cw-stem", "md"); sec.appendChild(stem); }
       q.parts.forEach(function (x) {
         var part = h("div", "cw-part");
@@ -225,7 +438,7 @@
       p.appendChild(bar);
       var nav = h("nav", "cw-jump");
       nav.setAttribute("aria-label", "Questions");
-      nav.innerHTML = pp.questions.map(function (q) { return '<a href="#cw2-' + pp.id + '" data-q="' + q.q + '">Q' + q.q + " · " + q.marks + " marks</a>"; }).join("");
+      nav.innerHTML = pp.questions.map(function (q) { return '<a href="#' + ex.route + pp.id + '" data-q="' + q.q + '">Q' + q.q + " · " + q.marks + " marks</a>"; }).join("");
       p.appendChild(nav);
       pp.questions.forEach(function (q) { p.appendChild(questionBlock(q, true)); });
       p.appendChild(h("div", "btns cw-end", '<button type="button" class="btn primary" data-finish>Finish and mark</button><button type="button" class="btn ghost" data-abandon>Stop, and clear my answers</button>'));
@@ -244,7 +457,10 @@
     // marking: each part against its scheme, with the ideal answer; then the score by area
     function drawMarking() {
       var got = {};
-      parts.forEach(function (x) { var m = st.marks[x.id]; got[x.id] = m && m.length === x.rubric.length && !review ? m.slice() : x.rubric.map(function () { return 0; }); });
+      var kept = (!review && run.got) || {};
+      parts.forEach(function (x) { var m = kept[x.id]; got[x.id] = m && m.length === x.rubric.length ? m.slice() : x.rubric.map(function () { return 0; }); });
+      // the points awarded so far are kept with the sitting, so leaving the page before saving loses nothing
+      function keepGot() { if (review) return; run.got = {}; parts.forEach(function (x) { run.got[x.id] = got[x.id].slice(); }); CL.save(true); }
       p.innerHTML = head();
       var used = run.t1 && run.t0 ? run.t1 - run.t0 : 0;
       p.appendChild(h("section", "cw-card cw-howmark", review ? "<h2>The marking schemes</h2><p>Every part with its marking scheme and its ideal answer. If you sat the paper on paper, mark it here: press <b>Start</b> later to type your answers instead.</p>" :
@@ -267,7 +483,7 @@
         });
         p.appendChild(sec);
       });
-      p.appendChild(h("div", "btns cw-end", (review ? '<button type="button" class="btn primary" data-start>▶ Start the 90 minutes</button>' : '<button type="button" class="btn primary" data-save>Save my marks</button>') + '<a class="btn" href="#cw2">Back to Coursework Exam #2</a>' + (review ? "" : '<button type="button" class="btn ghost" data-again>Sit this paper again</button>')));
+      p.appendChild(h("div", "btns cw-end", (review ? '<button type="button" class="btn primary" data-start>▶ Start the 90 minutes</button>' : '<button type="button" class="btn primary" data-save>Save my marks</button>') + '<a class="btn" href="' + ex.hub + '">Back to ' + esc(ex.hubName) + "</a>" + (review ? "" : '<button type="button" class="btn ghost" data-again>Sit this paper again</button>')));
       function total() { return parts.reduce(function (t, x) { return t + got[x.id].reduce(function (a, v) { return a + v; }, 0); }, 0); }
       function refresh() { var b = totalBar.querySelector(".cw-total b"); if (b) b.textContent = total(); }
       refresh();
@@ -297,6 +513,7 @@
             if (why) why.textContent = r.reason || "";
           });
           refresh();
+          keepGot();
         };
         var ideal = h("details", "wr-ideal cw-ideal");
         ideal.open = true;
@@ -317,31 +534,39 @@
         return box;
       }
       function save() {
-        var areas = {}, t = 0;
+        var areas = {}, t = 0, now = Date.now(), first = !run.marked;
         parts.forEach(function (x) {
-          var g = got[x.id].reduce(function (a, v) { return a + v; }, 0);
+          var g = sumOf(got[x.id]);
           areas[x.area] = (areas[x.area] || 0) + g;
           t += g;
           st.marks[x.id] = got[x.id].slice();
+          st.mt[x.id] = now;
         });
         var a = st.att[pp.id] = st.att[pp.id] || { best: 0, n: 0 };
-        a.last = t; a.best = Math.max(a.best || 0, t); a.n = (a.n || 0) + 1; a.t = Date.now(); a.areas = areas; a.ms = used || 0;
-        CL.Progress.log("w");
-        // each part's result counts toward the concepts of its lessons, once per sitting
-        var seen = {};
-        parts.forEach(function (x) { (x.lessons || []).forEach(function (l) { var c = LN.forLesson(l); if (c && !seen[c]) { seen[c] = 1; var g = got[x.id].reduce(function (s2, v) { return s2 + v; }, 0); LN.record(c, g / x.marks >= 0.6, 1); } }); });
+        // the first save of a sitting counts it; saving the same sitting again (after changing a mark) only corrects its result
+        if (first) { run.base = a.best || 0; a.n = (a.n || 0) + 1; }
+        a.last = t; a.best = Math.max(run.base || 0, t); a.t = now; a.areas = areas; a.ms = used || 0;
+        run.marked = now;
+        delete run.got;
+        if (first) {
+          CL.Progress.log("w");
+          // each part's result counts toward the concepts of its lessons, once per sitting
+          var seen = {};
+          parts.forEach(function (x) { (x.lessons || []).forEach(function (l) { var c = LN.forLesson(l); if (c && !seen[c]) { seen[c] = 1; LN.record(c, sumOf(got[x.id]) / x.marks >= 0.6, 1); } }); });
+        }
         CL.save();
         showResult(t, areas);
       }
       function showResult(t, areas) {
-        var weak = data().areas.map(function (ar) { return { a: ar, pct: (areas[ar.id] || 0) / ar.marks }; }).sort(function (x, y) { return x.pct - y.pct; })[0];
+        var weak = ex.data().areas.map(function (ar) { return { a: ar, pct: (areas[ar.id] || 0) / ar.marks }; }).sort(function (x, y) { return x.pct - y.pct; })[0];
         result.innerHTML = '<section class="cw-card cw-score"><h2>Your mark: <b>' + t + "</b> / " + pp.marks + ' <span class="muted">(' + Math.round(100 * t / pp.marks) + "%)</span></h2>" +
-          '<div class="cw-areas">' + data().areas.map(function (ar) {
+          '<div class="cw-areas">' + ex.data().areas.map(function (ar) {
             var g = areas[ar.id] || 0, pc = Math.round(100 * g / ar.marks);
             return '<div class="cw-area"><div class="cw-area-h"><b>' + esc(ar.title) + '</b><span class="cw-area-m">' + g + " / " + ar.marks + "</span></div>" + '<div class="cw-area-bar ' + (pc >= 70 ? "ok" : pc >= 40 ? "mid" : "low") + '"><i style="width:' + pc + '%"></i></div></div>';
           }).join("") + "</div>" +
-          (weak && weak.pct < 0.7 ? "<p>Revise first: <b>" + esc(weak.a.title) + "</b>: " + (CW2.links[weak.a.id] || []).slice(0, 4).map(function (x) { return '<a href="#l-' + x[1] + '">' + esc(lessonTitle(x[1])) + "</a>"; }).join(" · ") + "</p>" : "<p>Every area is at 70% or more. Sit another paper to make sure it holds.</p>") +
-          '<div class="btns"><a class="btn primary" href="#cw2">Back to Coursework Exam #2</a><a class="btn" href="#path-cw2">Your plan</a></div></section>';
+          (weak && weak.pct < 0.7 ? "<p>Revise first: <b>" + esc(weak.a.title) + "</b>: " + (ex.links[weak.a.id] || []).slice(0, 4).map(function (x) { return '<a href="#l-' + x[1] + '">' + esc(lessonTitle(x[1])) + "</a>"; }).join(" · ") + "</p>" : "<p>Every area is at 70% or more. Sit another paper to make sure it holds.</p>") +
+          '<p class="small">Each part\'s mark now counts in <a href="#final">Where you lose marks</a> on the Final exam revision page, which adds up every paper you have sat by topic and lists the parts to redo.</p>' +
+          '<div class="btns"><a class="btn primary" href="' + ex.hub + '">Back to ' + esc(ex.hubName) + '</a><a class="btn" href="' + ex.plan + '">Your plan</a></div></section>';
         result.scrollIntoView({ behavior: "smooth", block: "start" });
       }
       marking = function (e) {
@@ -350,6 +575,7 @@
           got[b.getAttribute("data-pid")][+b.getAttribute("data-i")] = +b.getAttribute("data-v");
           b.parentNode.querySelectorAll("button").forEach(function (y) { y.classList.toggle("on", y === b); });
           refresh();
+          keepGot();
           return;
         }
         if (e.target.closest("[data-save]")) { save(); return; }
@@ -396,5 +622,7 @@
       }
     }
     draw();
-  } };
+  } }; }
+  CL.pages["cw2-"] = paperPage(EXAMS.cw2);
+  CL.pages["final-"] = paperPage(EXAMS.final);
 })(CL);
