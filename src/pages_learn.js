@@ -282,6 +282,10 @@
     if (s.k === "wq") { var wq = (D0.written || []).filter(function (q) { return q.id === s.id; })[0], wr = (st.wr || {})[s.id]; return { text: "Write and mark: " + (wq ? String(wq.q).split("\n")[0].replace(/`/g, "").replace(/\*\*/g, "").slice(0, 110) : s.id), href: "#written-" + s.id, detail: wr && wr.done ? "Best: " + wr.best + "/" + (wq ? wq.marks : "") : wq ? wq.marks + " marks, about " + wq.minutes + " minutes" : "" }; }
     if (s.k === "cw2") { var ca = ((st.cw2 || {}).att || {})[s.paper]; return { text: "Sit Coursework Exam #2 mock paper " + s.paper + " in 90 minutes, then mark it", href: "#cw2-" + s.paper, detail: ca ? "Best: " + ca.best + "/40" : "4 questions, 40 marks" }; }
     if (s.k === "fin") { var fa = ((st.cw2 || {}).att || {})[s.paper]; return { text: "Sit Whole-course paper " + String(s.paper).replace(/^F/, "") + " in 90 minutes, then mark it", href: "#final-" + s.paper, detail: fa ? "Best: " + fa.best + "/40" : "4 questions, 40 marks, written answers" }; }
+    if (s.k === "redo") {
+      var rq = CL.Papers && CL.Papers.redoQueue ? CL.Papers.redoQueue() : [], rd = (st.cw2 || {}).redo || {}, rn = Object.keys(rd).filter(function (k) { return rd[k] && rd[k].n; }).length;
+      return { text: "Redo " + (s.n || 1) + " parts of the papers where you lost marks", href: rq.length ? "#redo-" + rq[0].x.id : "#final", detail: rn + " redone so far" + (rq.length ? ", " + rq.length + " to redo (weakest topic first)" : "") };
+    }
     return { text: s.k, href: "#home" };
   }
   function stepLink(si) {
