@@ -150,6 +150,8 @@
     });
     p.innerHTML = '<div class="eyebrow">Final exam revision</div><h1 class="title">' + (d < 0 ? "Your final exam has passed" : d === 0 ? "Your final exam is today" : d === 1 ? "Your final exam is tomorrow" : "Your final exam is in " + d + " days") + "</h1>" +
       '<p class="lede"><b>' + esc(when.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" })) + ", " + esc(when.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })) + "</b>. The final covers the whole course. Everything for it is here: where you lose marks, whole-course papers, the week-by-week plan, and more practice. <a href=\"#progress\">Change the date</a> if yours is different.</p>";
+    var ld = lastDaysCard(ui);
+    if (ld) p.appendChild(ld);
     p.appendChild(weakCard(ui));
     var mp = h("section", "cw-card");
     mp.innerHTML = "<h2>Whole-course papers</h2>" +
@@ -168,7 +170,7 @@
     var path = LN.paths().filter(function (x) { return x.id === "final"; })[0], pd = 0, pt = 0;
     if (path) path.groups.forEach(function (g) { pt += g.steps.length; pd += g.steps.filter(LN.stepDone).length; });
     var pl = h("section", "cw-card");
-    pl.innerHTML = "<h2>The week-by-week plan</h2><p>Five weeks ending on your exam date: find your weak spots, revise each topic until it is Good, then sit full papers under time. Every step ticks itself off as you work.</p>" +
+    pl.innerHTML = "<h2>The week-by-week plan</h2><p>Five weeks ending on your exam date: find your weak spots, revise each topic until it is Good, then sit full papers under time. The last three days are planned day by day. Every step ticks itself off as you work.</p>" +
       (path ? '<div class="pg-planbar"><div class="bar"><i style="width:' + (pt ? Math.round(100 * pd / pt) : 0) + '%"></i></div><span>' + pd + " of " + pt + " steps done</span></div>" : "") +
       '<div class="btns"><a class="btn blue" href="#path-final">Open the plan</a>' + (CL.store.path === "final" ? "" : '<button type="button" class="btn" data-pick>Make it my plan</button>') + "</div>";
     pl.addEventListener("click", function (e) { if (e.target.closest("[data-pick]")) { CL.store.path = "final"; CL.save(); ui.toast("Plan chosen. Its next step shows on the home page."); ui.route(); } });
@@ -177,6 +179,7 @@
     more.innerHTML = '<h2>More practice</h2><ul class="cw-list">' +
       '<li><a href="#diag">The diagnostic test</a>: find the topics to fix first.</li>' +
       '<li><a href="#exam">Mock exams</a>: the whole course as timed multiple choice, with marks by topic.</li>' +
+      '<li><a href="#lastlook">Your last look</a>: every marking-scheme point you missed, on one page.</li>' +
       '<li><a href="#written">Written answers</a>: single exam-style questions, marked against a scheme.</li>' +
       '<li><a href="#cards">Flashcards</a>: terms, costs and code, with spaced repetition.</li>' +
       '<li><a href="#boss">Boss Battles</a>: one boss per topic, then the Final Exam boss.</li>' +
@@ -225,7 +228,39 @@
   function redoQueue() { var out = []; weakSpots().topics.forEach(function (t) { out = out.concat(t.lost); }); return out; }
   EXAMS.weakSpots = weakSpots;
   EXAMS.redoQueue = redoQueue;
+  // the whole-course paper to sit next: one being written or waiting to be marked, then the first one not sat yet, then
+  // (of those not marked since a time) the one with the lowest best mark
+  EXAMS.nextFinal = function (since) {
+    var st = store(), ex = EXAMS.final, list = ex.data().papers, pick = null;
+    list.forEach(function (pp) { var s = sitting(pp.id); if (!pick && s) pick = { pp: pp, text: ex.paperName(pp) + (s === "writing" ? ", which you have started" : ", which is finished and waits to be marked") }; });
+    if (pick) return pick;
+    var fresh = list.filter(function (pp) { return !st.att[pp.id]; })[0];
+    if (fresh) return { pp: fresh, text: ex.paperName(fresh) + ", not sat yet" };
+    var old = list.filter(function (pp) { var a = st.att[pp.id]; return (a.marked || a.t || 0) < (since || 0); }).sort(function (a, b) { return st.att[a.id].best - st.att[b.id].best; })[0];
+    return old ? { pp: old, text: ex.paperName(old) + " again (your best so far: " + st.att[old.id].best + "/" + old.marks + ")" } : null;
+  };
   function band(pc) { return pc >= 70 ? "ok" : pc >= 40 ? "mid" : "low"; }
+  // the last three days and the exam's day (LN.lastDays), from the first of them to the end of the exam: today's plan
+  // open, the other days a click away
+  function lastDaysCard(ui) {
+    var days = LN.lastDays ? LN.lastDays() : [], now = Date.now();
+    if (!days.length || now < days[0].from || now >= days[days.length - 1].to) return null;
+    var sec = ui.h("section", "cw-card ld-card");
+    sec.id = "ld";
+    sec.innerHTML = "<h2>The last three days</h2>" +
+      '<p class="small muted">A short plan for each day until your exam. Its steps tick themselves off as you work, and each link opens the right paper, part or topic for you. ' +
+      (CL.store.path === "final" ? "They are the last part of your plan." : 'They are also the end of the <a href="#path-final">week-by-week plan</a>.') + "</p>" +
+      '<div class="ld-days">' + days.map(function (d) {
+        var cur = now >= d.from && now < d.to, done = d.steps.filter(LN.stepDone).length, all = done === d.steps.length;
+        return '<details class="ld-day' + (cur ? " now" : now >= d.to ? " past" : "") + (all ? " ok" : "") + '"' + (cur ? " open" : "") + "><summary>" +
+          '<span class="ld-when"><b>' + esc(new Date(d.from).toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" })) + "</b><span>" + esc(d.rel) + "</span></span>" +
+          '<span class="ld-aim">' + esc(d.aim) + "</span>" +
+          '<span class="ld-n">' + (cur ? '<span class="mchip m2">today</span>' : "") + '<span class="ld-count">' + (all ? "✓ " : "") + done + "/" + d.steps.length + "</span></span></summary>" +
+          '<div class="ld-body"><p class="path-note">' + esc(d.note) + '</p><ol class="path-steps">' + d.steps.map(CL.stepRow).join("") + "</ol></div></details>";
+      }).join("") + "</div>";
+    CL.wireStepLinks(sec);
+    return sec;
+  }
   function weakCard(ui) {
     var sec = ui.h("section", "cw-card cw-weak"), w = weakSpots();
     sec.id = "cw-weak";
@@ -245,7 +280,8 @@
           '<span class="cw-area-bar ' + band(pc) + '"><i style="width:' + pc + '%"></i></span></summary><div class="ws-body">' + topicBody(ui, t) + "</div></details>";
       }).join("") + "</div>" : "") +
       (full.length ? '<p class="small ws-full"><b>Full marks so far:</b> ' + full.map(function (t) { return esc(topicTitle(t.id)) + ' <span class="muted">(' + t.got + "/" + t.of + ")</span>"; }).join(", ") + ".</p>" : "") +
-      (untested.length ? '<p class="small muted ws-untested">Not in any part you have marked yet: ' + esc(untested.join(", ")) + ".</p>" : "");
+      (untested.length ? '<p class="small muted ws-untested">Not in any part you have marked yet: ' + esc(untested.join(", ")) + ".</p>" : "") +
+      (lost ? '<p class="small ws-look">Every point you missed, on one page to read the evening before: <a href="#lastlook">Your last look</a>.</p>' : "");
     sec.addEventListener("click", function (e) { var a = e.target.closest("[data-train]"); if (a) { (CL.store.trainPref = CL.store.trainPref || {}).mode = a.getAttribute("data-train"); CL.save(); } });
     return sec;
   }
@@ -301,6 +337,50 @@
       scoreNote: function (total) { return '<div class="small ws-now">' + (was === null ? "This is now the mark for this part in Where you lose marks." : "This part's mark is now " + total + "/" + x.marks + " (it was " + was + "/" + x.marks + ").") + "</div>"; },
       nav: '<a class="btn ghost" href="#final">← Where you lose marks</a>' + (next ? '<a class="btn ghost" href="#redo-' + next.x.id + '">Next part to redo →</a>' : "<span></span>")
     });
+  } };
+
+  // ---------------------------------------------------------------- the last look: every marking-scheme point missed
+  // From the latest mark of every part marked so far (a sitting or a redo): the lines of its scheme not fully earned,
+  // with the part's common mistakes, by topic, weakest first. A part redone with full marks leaves the page.
+  function missedOf(r) {
+    var m = store().marks[r.x.id] || [];
+    return r.x.rubric.map(function (ru, i) { return { pts: ru.pts, got: m[i] || 0, text: ru.text }; }).filter(function (z) { return z.got < z.pts; });
+  }
+  function plural(n, w) { return n + " " + w + (n === 1 ? "" : "s"); }
+  function lookTopic(t) {
+    var pc = Math.round(100 * t.got / t.of);
+    return '<section class="cw-card ll-topic"><h2><span>' + esc(topicTitle(t.id)) + '</span><span class="cw-area-m">' + t.got + " / " + t.of + " · " + pc + "%</span></h2>" +
+      t.lost.map(function (r) {
+        return '<article class="ll-part"><div class="ll-ph"><span class="ws-got">' + r.got + "/" + r.x.marks + '</span><span class="ws-main"><b>' + esc(partName(r)) + '</b><span class="ll-gist">' + esc(gist(r.x.q)) + "</span></span>" +
+          '<a class="btn small ll-redo" href="#redo-' + r.x.id + '">Redo</a></div>' +
+          '<div class="cw-k">The points you missed</div><ul class="ll-miss">' + missedOf(r).map(function (z) { return '<li><span class="ll-pts">' + z.got + "/" + z.pts + "</span><span>" + CL.inline(z.text) + "</span></li>"; }).join("") + "</ul>" +
+          ((r.x.mistakes || []).length ? '<div class="cw-k">Mistakes to avoid</div><ul class="ll-mist">' + r.x.mistakes.map(function (m) { return "<li>" + CL.inline(m) + "</li>"; }).join("") + "</ul>" : "") +
+          "</article>";
+      }).join("") + "</section>";
+  }
+  CL.pages.lastlook = { nav: "train", draw: function (ui) {
+    var p = ui.page("cw-page ll-page"), w = weakSpots(), weak = w.topics.filter(function (t) { return t.lost.length; }), nParts = 0, nPts = 0;
+    weak.forEach(function (t) { t.lost.forEach(function (r) { nParts++; missedOf(r).forEach(function (z) { nPts += z.pts - z.got; }); }); });
+    ui.setTutor("home", "Your last look", function () {
+      return ui.progressText() + "\n\nThe student is reading their last look before the final exam: every marking-scheme point they missed on the parts of the practice papers they have marked, by topic.\n" +
+        weak.map(function (t) { return topicTitle(t.id) + " (" + t.got + "/" + t.of + "):\n" + t.lost.map(function (r) { return "- " + partName(r) + ": " + gist(r.x.q) + "\n  Missed: " + missedOf(r).map(function (z) { return z.text; }).join(" | "); }).join("\n"); }).join("\n").slice(0, 7000);
+    });
+    var head = '<div class="eyebrow"><a href="#final">Final exam revision</a></div><h1 class="title">Your last look</h1>' +
+      '<p class="lede">Every point of the marking schemes that you missed, from your latest mark on each part, by topic, weakest first. Read it the evening before your exam and again that morning. When you redo a part and earn its points, they leave this page.</p>';
+    if (!w.n) {
+      p.innerHTML = head + '<section class="cw-card"><h2>Nothing marked yet</h2><p>Sit a paper and mark it against its scheme. This page then lists every point you missed, so that the evening before the exam you read only what you need.</p>' +
+        '<div class="btns"><a class="btn primary" href="#final">The whole-course papers</a><a class="btn" href="#exam-review">Exam technique</a></div></section>';
+      return;
+    }
+    var untested = (CL.Train ? CL.Train.topics : []).filter(function (t) { return !w.by[t.id]; }).map(function (t) { return t.title; });
+    p.innerHTML = head +
+      '<div class="ll-sum"><span class="chip">' + plural(nPts, "mark") + ' missed</span><span class="chip">in ' + plural(nParts, "part") + '</span><span class="chip">' + plural(weak.length, "topic") + "</span>" +
+      '<span class="small muted">from the ' + plural(w.n, "part") + " you have marked, in " + plural(w.papers, "paper") + '</span><button type="button" class="btn small ghost" data-llprint>Print it</button></div>' +
+      (weak.length ? weak.map(lookTopic).join("") : '<section class="cw-card"><h2>Nothing missed</h2><p>Every part you have marked has full marks. Sit another paper to test the topics it has not covered yet.</p></section>') +
+      (untested.length ? '<p class="small muted ll-untested">Not in any part you have marked yet: ' + esc(untested.join(", ")) + '. Look over their <a href="#cards">flashcards</a> or the <a href="#ref">cheat sheets</a>.</p>' : "");
+    p.appendChild(CL.readMark(ui, "lastlook"));
+    var pb = p.querySelector("[data-llprint]");
+    if (pb) pb.addEventListener("click", function () { document.body.classList.add("ll-printing"); try { window.print(); } finally { document.body.classList.remove("ll-printing"); } });
   } };
 
   // ---------------------------------------------------------------- a mock paper
@@ -544,7 +624,7 @@
         });
         var a = st.att[pp.id] = st.att[pp.id] || { best: 0, n: 0 };
         // the first save of a sitting counts it; saving the same sitting again (after changing a mark) only corrects its result
-        if (first) { run.base = a.best || 0; a.n = (a.n || 0) + 1; }
+        if (first) { run.base = a.best || 0; a.n = (a.n || 0) + 1; a.marked = now; }
         a.last = t; a.best = Math.max(run.base || 0, t); a.t = now; a.areas = areas; a.ms = used || 0;
         run.marked = now;
         delete run.got;

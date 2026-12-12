@@ -277,6 +277,7 @@
       "<li>A big-O with no reason, or a trace with no working: a right answer with no working may get only part of the marks, and a wrong one gets none.</li>" +
       "<li>Leaving a part of a question unanswered. Write something for every part: a definition, a small example or the method.</li></ul>" +
       '<h2>Practise it</h2><div class="btns"><a class="btn primary" href="#written">Written answers</a><a class="btn" href="#exam">Timed mock exams</a><a class="btn" href="#l-l2-exam-technique">Exam technique lesson</a><a class="btn ghost" href="#diag">Diagnostic test</a></div>';
+    if (CL.readMark) p.appendChild(CL.readMark(ui, "exam-review"));
     function fmt(t, d) { return '<div class="er-card"><b>' + esc(t) + "</b><p>" + d + "</p></div>"; }
   } };
 })(CL);

@@ -115,3 +115,71 @@
 /* redoing one part: the question's stem and the earlier parts it builds on, then the part itself */
 .wr-ctx { color: var(--ink-2); border-bottom: 1px dashed var(--line); padding-bottom: 2px; margin-bottom: 4px; }
 .wr-plabel { font-family: var(--f-display); font-weight: 600; color: var(--ink); margin: 12px 0 0; }
+
+/* the last three days: one plan a day, today's open */
+.ld-card { border-left: 4px solid var(--y); }
+.ld-days { display: grid; gap: 8px; margin: 10px 0 2px; }
+.ld-day { border: 1px solid var(--line); border-radius: var(--r); background: var(--surface-2); }
+.ld-day.now { border-color: var(--y-edge); background: var(--accent-soft); }
+.ld-day > summary { display: grid; grid-template-columns: 132px minmax(0, 1fr) auto; align-items: center; gap: 4px 14px; padding: 10px 12px; cursor: pointer; list-style: none; }
+.ld-day > summary::-webkit-details-marker { display: none; }
+.ld-when { display: grid; gap: 1px; }
+.ld-when b { font-family: var(--f-display); font-size: 1rem; }
+.ld-when b::before { content: "▸"; display: inline-block; width: 1.1em; color: var(--muted); }
+.ld-day[open] .ld-when b::before { content: "▾"; }
+.ld-when span { font-size: .8rem; color: var(--muted); padding-left: 1.1em; }
+.ld-aim { font-weight: 600; }
+.ld-day > summary:hover .ld-aim { color: var(--link); }
+.ld-n { display: inline-flex; align-items: center; gap: 8px; }
+.ld-count { font-family: var(--f-code); font-size: .82rem; color: var(--muted); }
+.ld-day.ok .ld-count { color: var(--ok); font-weight: 700; }
+.ld-day.past:not(.ok) .ld-when b { color: var(--ink-2); }
+.ld-body { padding: 0 12px 10px calc(12px + 1.1em); }
+@media (max-width: 560px) {
+  .ld-day > summary { grid-template-columns: minmax(0, 1fr) auto; }
+  .ld-when { grid-column: 1; }
+  .ld-aim { grid-column: 1 / -1; grid-row: 2; padding-left: 1.1em; }
+  .ld-n { grid-column: 2; grid-row: 1; }
+  .ld-body { padding-left: 12px; }
+}
+/* the home page's final exam card: today's aim and next step */
+.fc-today { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 12px; align-items: baseline; padding: 10px 12px; border: 1px solid var(--y-edge); border-left: 4px solid var(--y); border-radius: var(--r-s); background: var(--surface); }
+.fc-k { grid-row: 1 / span 2; font-family: var(--f-code); font-size: .76rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.fc-today b { font-family: var(--f-display); font-weight: 600; }
+.fc-today > span:not(.fc-k) { font-size: .92rem; color: var(--ink-2); }
+.fc-all { grid-column: 2; font-size: .86rem; }
+@media (max-width: 560px) { .fc-today { grid-template-columns: minmax(0, 1fr); } .fc-k { grid-row: auto; } .fc-all { grid-column: 1; } }
+
+/* your last look: every point of the marking schemes missed, by topic */
+.ll-sum { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 16px; }
+.ll-sum .btn { margin-left: auto; }
+.ll-topic h2 { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; }
+.ll-part { padding: 12px 0 4px; border-top: 1px solid var(--line); }
+.ll-part:first-of-type { border-top: 0; padding-top: 2px; }
+.ll-ph { display: grid; grid-template-columns: 50px minmax(0, 1fr) auto; gap: 10px; align-items: center; margin-bottom: 6px; }
+.ll-gist { font-size: .88rem; color: var(--ink-2); overflow-wrap: anywhere; }
+.ll-miss, .ll-mist { margin: 4px 0 8px; padding: 0; list-style: none; display: grid; gap: 6px; }
+.ll-miss li { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 10px; align-items: baseline; }
+.ll-pts { font-family: var(--f-code); font-size: .78rem; font-weight: 700; text-align: center; padding: 1px 0; border-radius: 5px; background: var(--warn-soft); color: var(--warn); }
+.ll-mist li { position: relative; padding-left: 50px; color: var(--ink-2); font-size: .93rem; }
+.ll-mist li::before { content: "!"; position: absolute; left: 14px; top: 0; width: 18px; text-align: center; font-weight: 700; color: var(--bad); }
+.ll-miss code, .ll-mist code { overflow-wrap: anywhere; }
+.ll-untested { margin: 4px 0 14px; }
+.rd-mark { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 22px 0 8px; padding: 14px 0 0; border-top: 1px solid var(--line); }
+.rd-ok { font-weight: 600; color: var(--ok); }
+@media (max-width: 560px) {
+  .ll-ph { grid-template-columns: 46px minmax(0, 1fr); }
+  .ll-redo { grid-column: 2; justify-self: start; }
+  .ll-mist li { padding-left: 24px; }
+  .ll-mist li::before { left: 0; }
+  .ll-miss li { grid-template-columns: 36px minmax(0, 1fr); gap: 8px; }
+}
+/* printing the last look: the list only, black on white */
+@media print {
+  body.ll-printing .top, body.ll-printing footer, body.ll-printing .fx-toasts, body.ll-printing .combo-pill, body.ll-printing .tutor-fab, body.ll-printing .rd-mark, body.ll-printing .ll-sum .btn, body.ll-printing .ll-redo, body.ll-printing .eyebrow { display: none !important; }
+  body.ll-printing { background: #fff; color: #000; }
+  body.ll-printing .page, body.ll-printing .page * { color: #000 !important; }
+  body.ll-printing .cw-card { border: 0; padding: 0; margin: 0 0 14px; background: #fff; }
+  body.ll-printing .ll-part { break-inside: avoid-page; }
+  body.ll-printing .ws-got, body.ll-printing .ll-pts, body.ll-printing .chip { background: none; color: #000; border: 1px solid #000; }
+}

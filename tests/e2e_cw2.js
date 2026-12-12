@@ -1,7 +1,8 @@
 // Written mock papers: Coursework Exam #2's page, a mock paper sat, typed, marked and saved, the marking schemes,
 // printing, the plan; the final exam revision page, a whole-course paper, every paper's schemes and diagrams, and the final
 // plan's paper steps; merging backups keeps every paper's best result and each part's newer mark; a finished paper can be
-// marked later; where you lose marks (by topic, across every paper) and redoing one part; the written-answer page.
+// marked later; where you lose marks (by topic, across every paper) and redoing one part; the written-answer page; the
+// last three days before the final and the last look.
 // Run after `python3 build.py`:  node tests/e2e_cw2.js
 const path = require("path");
 const { chromium } = require("playwright");
@@ -84,8 +85,10 @@ const wait = (pg, ms) => pg.waitForTimeout(ms);
   check(/Back to Final exam revision/.test(resF), "its results lead back to the final revision page");
   // the final plan's last two weeks send the student to the whole-course papers, and sitting one ticks its step off
   await pg.goto(URL + "#path-final"); await wait(pg, 700);
-  check((await pg.locator('.path-steps a[href^="#final-F"]').count()) === F.length, "the final plan links to every whole-course paper");
-  check((await pg.locator('.path-steps li.ok a[href="#final-F1"]').count()) === 1 && (await pg.locator('.path-steps li.ok a[href="#final-F2"]').count()) === 0, "sitting a whole-course paper ticks off its step in the plan");
+  const finHrefs = await pg.$$eval(".path-steps a", (as) => as.filter((a) => /^Sit Whole-course paper \d/.test(a.textContent)).map((a) => a.getAttribute("href")));
+  check(finHrefs.length === F.length && new Set(finHrefs).size === F.length && finHrefs.every((x) => /^#final-F\d$/.test(x)), "the final plan links to every whole-course paper");
+  const finStep = (id) => pg.locator('.path-steps li.ok a[href="#final-' + id + '"]', { hasText: /^Sit Whole-course paper \d/ });
+  check((await finStep("F1").count()) === 1 && (await finStep("F2").count()) === 0, "sitting a whole-course paper ticks off its step in the plan");
   // the newer papers: every marking scheme and diagram can be read without sitting them
   for (const id of ["F3", "F4"]) {
     await pg.goto(URL + "#final-" + id); await wait(pg, 500); await pg.click("[data-review]"); await wait(pg, 700);
@@ -148,8 +151,81 @@ const wait = (pg, ms) => pg.waitForTimeout(ms);
   await pg.goto(URL + "#home"); await wait(pg, 900);
   check((await pg.locator('.exam-card a[href="#final"]').count()) >= 1, "the home page's final exam card links to the whole-course papers");
   check(/Parts to redo where you lost marks/.test(await pg.locator(".exam-card.final").innerText()), "and to the parts to redo");
+  // the last three days: a short plan a day from three days before the exam to the exam itself, today's open. Papers and
+  // redone parts count from the first of those days (paper 1 and paper 2 were marked earlier today, paper A is not a
+  // whole-course paper)
+  const setExam = (days) => pg.evaluate((d) => {
+    const t = new Date(), e = new Date(t.getFullYear(), t.getMonth(), t.getDate() + d), p2 = (n) => String(n).padStart(2, "0");
+    CL.store.goal = Object.assign(CL.store.goal || {}, { exam: e.getFullYear() + "-" + p2(e.getMonth() + 1) + "-" + p2(e.getDate()) + "T13:00" });
+    CL.save();
+  }, days);
+  const ldInfo = () => pg.evaluate(() => {
+    const c = document.querySelector("#ld");
+    if (!c) return null;
+    const days = [...c.querySelectorAll(".ld-day")], now = c.querySelector(".ld-day.now");
+    return { n: days.length, now: days.indexOf(now), open: c.querySelectorAll(".ld-day[open]").length, text: c.innerText, steps: now ? [...now.querySelectorAll(".path-steps li")].map((li) => (li.classList.contains("ok") ? "ok " : "") + li.querySelector(".ps-t").innerText.replace(/\s+/g, " ").trim()) : [] };
+  });
+  await setExam(3);
+  await pg.goto(URL + "#final"); await wait(pg, 700);
+  let ld = await ldInfo();
+  check(!!ld && ld.n === 4 && ld.now === 0 && ld.open === 1 && /3 days before/.test(ld.text) && /Exam day/.test(ld.text), "three days before the exam, the final revision page opens the first day of the last three");
+  check(/^ok Sit a whole-course paper in 90 minutes, then mark it.*Marked today: paper 1 \(\d+\/40\), paper 2 \(\d+\/40\)/.test(ld.steps[0] || "") && /^Redo 3 parts where you lost marks.*1 of 3 redone today/.test(ld.steps[1] || ""), "its steps count the whole-course papers marked and the parts redone since that day began (" + ld.steps.join(" | ") + ")");
+  check(await pg.evaluate(() => { const ds = CL.Learn.lastDays(); return CL.Learn.stepDone(ds[1].steps.filter((s) => s.k === "sit")[0]) && !CL.Learn.stepDone(ds[1].steps.filter((s) => s.k === "drill")[0]); }), "the second day's \"second paper\" is already done by two papers, but not its practice, which counts from that day");
+  // two days before: practise the weakest topic in the papers, which its link opens in the Trace Trainer
+  await setExam(2);
+  await pg.goto(URL + "#cw2"); await wait(pg, 300);
+  await pg.goto(URL + "#final"); await wait(pg, 700);
+  ld = await ldInfo();
+  const weakest = await pg.evaluate(() => CL.Papers.weakSpots().topics.find((t) => t.lost.length).id);
+  check(ld.now === 1 && /^Practise .+, your weakest topic, in the Trace Trainer: 15 questions/.test(ld.steps[0]) && /0 answered today · \d+ of \d+ marks in your papers/.test(ld.steps[0]), "two days before, the first step is practising the weakest topic in the papers (" + ld.steps[0] + ")");
+  await pg.click("#ld .ld-day.now a[data-train]"); await wait(pg, 700);
+  check((await pg.evaluate(() => location.hash)) === "#train" && (await pg.evaluate(() => CL.store.trainPref.mode)) === weakest, "its link opens the Trace Trainer on that topic (" + weakest + ")");
+  await setExam(3);
+  await pg.goto(URL + "#path-final"); await wait(pg, 700);
+  const pgr = await pg.$$eval(".path-grp", (gs) => gs.map((g) => (g.classList.contains("now") ? "*" : "") + g.querySelector("h2").textContent));
+  check(pgr.length === 9 && /^Week 5 /.test(pgr[4]) && /^\*.*One full paper, then put it right/.test(pgr[5]) && /Warm up, nothing new/.test(pgr[8]), "the final plan ends with the same four days, today's marked (" + pgr.slice(4).join(" | ") + ")");
+  // the day before: read the last look, review flashcards, look over exam technique; the home page shows today's next step
+  await setExam(1);
+  await pg.evaluate(() => { CL.store.path = "final"; CL.save(); });
+  await pg.goto(URL + "#final"); await wait(pg, 700);
+  ld = await ldInfo();
+  check(ld.now === 2 && /^Read your last look/.test(ld.steps[0]) && !/^ok/.test(ld.steps[0]) && ld.steps.length === 3, "the day before the exam, its plan opens instead");
+  await pg.click('#ld .ld-day.now a[href="#lastlook"]'); await wait(pg, 700);
+  const ll = await pg.evaluate(() => {
+    const st = CL.store.cw2, q = CL.Papers.redoQueue();
+    return {
+      want: q.map((r) => r.x.rubric.filter((ru, i) => (st.marks[r.x.id][i] || 0) < ru.pts).length).join(","),
+      got: [...document.querySelectorAll(".ll-part")].map((a) => a.querySelectorAll(".ll-miss li").length).join(","),
+      links: [...document.querySelectorAll(".ll-part a.ll-redo")].map((a) => a.getAttribute("href")).join(","),
+      order: q.map((r) => "#redo-" + r.x.id).join(","),
+      mist: [...document.querySelectorAll(".ll-part")].every((a, i) => a.querySelectorAll(".ll-mist li").length === (q[i].x.mistakes || []).length),
+      a2b: !!document.querySelector('a[href="#redo-cw2-a2b"]')
+    };
+  });
+  check(ll.want.length > 0 && ll.got === ll.want && ll.links === ll.order && ll.mist && !ll.a2b, "the last look lists every scheme point missed, part by part, weakest topic first, with each part's mistakes and Redo link");
+  await pg.click(".rd-mark [data-read]"); await wait(pg, 300);
+  check(/Marked as read today/.test(await pg.locator(".rd-mark").innerText()) && (await pg.evaluate(() => CL.store.read.lastlook > 0)), "I have read it marks the last look as read");
+  await pg.goto(URL + "#home"); await wait(pg, 800);
+  const fcT = await pg.locator(".exam-card.final .fc-today").innerText();
+  check(/Today · The day before/i.test(fcT) && /Next: Review 20 flashcards/.test(fcT) && /Next on your plan: Review 20 flashcards/.test(await pg.locator(".today").innerText()), "the home page shows today's aim and next step, and the plan's next step is today's");
+  check(/Your last look/.test(await pg.locator(".exam-card.final").innerText()), "the final exam card links to the last look");
+  await pg.evaluate(() => { const d = CL.Progress.day(), a = CL.store.act = CL.store.act || {}; a[d] = a[d] || {}; a[d].c = (a[d].c || 0) + 20; CL.save(); });
+  await pg.goto(URL + "#exam-review"); await wait(pg, 700);
+  await pg.click(".rd-mark [data-read]"); await wait(pg, 300);
+  await pg.goto(URL + "#final"); await wait(pg, 700);
+  ld = await ldInfo();
+  check(ld.steps.length === 3 && ld.steps.every((x) => /^ok /.test(x)) && /✓ 3\/3/.test(await pg.locator("#ld .ld-day.now .ld-count").innerText()), "twenty flashcards and exam technique read tick off the rest of the day");
+  await pg.goto(URL + "#home"); await wait(pg, 800);
+  check(/Today's steps are all done/.test(await pg.locator(".exam-card.final .fc-today").innerText()), "and the home page says today's steps are done");
+  const rdm = await pg.evaluate(() => JSON.stringify(CL.Progress.merge({ read: { lastlook: 100 } }, { read: { lastlook: 200, "exam-review": 50 } }).read));
+  check(rdm === '{"lastlook":200,"exam-review":50}', "merging a backup keeps the later read time of each page (" + rdm + ")");
+  await setExam(30);
+  await pg.goto(URL + "#final"); await wait(pg, 600);
+  const ldGone = (await pg.locator("#ld").count()) === 0;
+  await pg.goto(URL + "#home"); await wait(pg, 800);
+  check(ldGone && (await pg.locator(".exam-card.final").count()) === 1 && (await pg.locator(".exam-card.final .fc-today").count()) === 0, "with the exam weeks away, the last three days are not shown");
   const ph = await b.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-  for (const r of ["#cw2-A", "#final", "#final-F2", "#final-F4", "#path-final", "#redo-cw2-a2b", "#redo-fin-3-3c"]) {
+  for (const r of ["#cw2-A", "#final", "#final-F2", "#final-F4", "#path-final", "#redo-cw2-a2b", "#redo-fin-3-3c", "#lastlook"]) {
     await ph.goto(URL + r); await wait(ph, 700);
     check(await ph.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "no sideways scrolling on a phone: " + r);
   }
