@@ -295,14 +295,36 @@
     if (st.k === "cw2" || st.k === "fin") { var a = ((s.cw2 || {}).att || {})[st.paper]; return !!a && (!st.min || a.best / 40 >= st.min); }
     // redoing parts of the papers where marks were lost (pages_cw2.js); when every part marked so far has full marks,
     // there is nothing left to redo
+    // (with since: only the parts redone from that time on)
     if (st.k === "redo") {
-      var rd = (s.cw2 || {}).redo || {};
-      if (Object.keys(rd).filter(function (k) { return rd[k] && rd[k].n; }).length >= (st.n || 1)) return true;
+      var rd = (s.cw2 || {}).redo || {}, since = st.since || 0;
+      if (Object.keys(rd).filter(function (k) { return rd[k] && rd[k].n && (rd[k].t || 0) >= since; }).length >= (st.n || 1)) return true;
       var w = CL.Papers && CL.Papers.weakSpots ? CL.Papers.weakSpots() : null;
       return !!(w && w.n && !w.topics.some(function (t) { return t.lost.length; }));
     }
+    // the last days before the final (L.lastDays): any whole-course paper sat and marked, questions answered, flashcards
+    // reviewed, a page read, each counted from a time, so a step never undoes itself
+    if (st.k === "sit") return L.satSince(st.since).length >= (st.n || 1);
+    if (st.k === "drill") return L.countSince("q", st.since) >= (st.n || 1);
+    if (st.k === "review") return L.countSince("c", st.since) >= (st.n || 1);
+    if (st.k === "read") return L.readAt(st.id) >= (st.since || 1);
     return false;
   };
+  // the whole-course papers whose latest sitting was first marked at or after a time (results saved before "marked"
+  // was kept count from when they were saved)
+  L.satSince = function (since) {
+    var D = window.CODELAB_DATA, att = (S().cw2 || {}).att || {};
+    return ((D.final || {}).papers || []).filter(function (pp) { var a = att[pp.id]; return !!a && (a.marked || a.t || 0) >= (since || 0); });
+  };
+  // questions answered ("q") or flashcards reviewed ("c") from the day of a time on, from the daily activity log
+  L.countSince = function (kind, since) {
+    var act = S().act || {}, d0 = CL.Progress.day(since || 0), n = 0;
+    Object.keys(act).forEach(function (d) { if (d >= d0) n += (act[d] && act[d][kind]) || 0; });
+    return n;
+  };
+  // pages with an "I have read it" button at the end (the last look, exam technique): when each was last marked as read
+  L.readAt = function (id) { return (S().read || {})[id] || 0; };
+  L.markRead = function (id) { (S().read = S().read || {})[id] = Date.now(); CL.save(); };
   var PART_TOPIC = { b: "cpp", c: "lists", d: "recursion", e: "stacks", f: "trees", g: "bst", h: "heaps", i: "hashing", j: "graphs", k: "sorting", l: "bigo" };
   var GYM_TOPIC = { a: "basics", b: "pointers", c: "linked-lists", d: "recursion", e: "stacks-queues", f: "binary-trees", g: "bst", h: "heaps", i: "hashing", j: "graphs", k: "sorting", n: "outline" };
   function partSteps(part) {
@@ -313,6 +335,42 @@
     return steps;
   }
   L.examDate = function () { var g = S().goal || {}; var t = g.exam ? new Date(g.exam) : new Date(2026, 11, 15, 13, 0); return isNaN(t.getTime()) ? new Date(2026, 11, 15, 13, 0) : t; };
+  // the last three days before the final, and the exam's day: one short plan a day. Each day starts at midnight. The
+  // papers and the parts redone count from the first of those days, so "a second paper" on the second day is done by
+  // any two papers marked since then, whichever day they were sat on. The final plan ends with these days, and the
+  // final exam revision page and the home page show them from the first one to the end of the exam.
+  L.lastDays = function () {
+    var ex = L.examDate(), y = ex.getFullYear(), m = ex.getMonth(), d = ex.getDate(), mins = (S().goal || {}).examMin || 120;
+    var day = function (k) { return new Date(y, m, d + k).getTime(); }, B = day(-3);
+    var at = ex.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    var days = [
+      { rel: "3 days before", aim: "One full paper, then put it right", from: B, to: day(-2),
+        note: "Sit a whole-course paper as if it were the exam: 90 minutes, no notes. Mark it honestly against its scheme, then redo the parts where you lost the most marks.",
+        steps: [{ k: "sit", n: 1, since: B }, { k: "redo", n: 3, since: B }] },
+      { rel: "2 days before", aim: "Your weakest topic, then a second paper", from: day(-2), to: day(-1),
+        note: "Start with your weakest topic: 15 questions in the Trace Trainer. Then sit a second paper, and redo its weakest parts while they are fresh.",
+        steps: [{ k: "drill", n: 15, since: day(-2) }, { k: "sit", n: 2, since: B }, { k: "redo", n: 6, more: 3, since: B }] },
+      { rel: "The day before", aim: "Read, recall, then rest", from: day(-1), to: day(0),
+        note: "No new paper today. Read the points you missed, review your flashcards and look over exam technique. Then stop early and get a full night's sleep.",
+        steps: [{ k: "read", id: "lastlook", since: day(-1) }, { k: "review", n: 20, since: day(-1) }, { k: "read", id: "exam-review", since: B }] },
+      { rel: "Exam day", aim: "Warm up, nothing new", from: day(0), to: Math.max(day(0) + 3600000, ex.getTime() + mins * 60000),
+        note: "Your exam is at " + at + ". Warm up rather than learn anything new: a few flashcards and one more look at the points you missed. Check the time and place of your exam, and leave in good time.",
+        steps: [{ k: "review", n: 10, warm: 1, since: day(0) }, { k: "read", id: "lastlook", again: 1, since: day(0) }] }
+    ];
+    var hasFin = !!(((window.CODELAB_DATA || {}).final || {}).papers || []).length;
+    days.forEach(function (g) {
+      g.title = new Date(g.from).toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }) + ": " + g.aim;
+      g.nowLabel = "today";
+      // steps that need a page this build does not have are left out
+      g.steps = g.steps.filter(function (s) {
+        if (s.k === "sit") return hasFin && !!(CL.pages && CL.pages["final-"]);
+        if (s.k === "redo") return !!(CL.pages && CL.pages["redo-"]);
+        if (s.k === "read") return !!(CL.pages && CL.pages[s.id]);
+        return true;
+      });
+    });
+    return days;
+  };
   L.paths = function () {
     var D = window.CODELAB_DATA, parts = (D.parts || []).map(function (p) { return p.id; });
     var beginner = { id: "beginner", title: "Learn the course from the start", sub: "For a first pass through everything", desc: "Every lesson in order, each part followed by practice on its concepts and two Code Gym exercises. Steps tick themselves off as you work.",
@@ -347,11 +405,14 @@
       // mocks, and redoing the parts of the papers where marks were lost
       ["Exam conditions", [{ k: "fin", paper: "F2" }, { k: "exam", paper: "all" }, { k: "fin", paper: "F3" }, { k: "redo", n: 4 }, { k: "fin", paper: "F4" }, { k: "exam", paper: "all", min: 0.7 }, { k: "cards", n: 60 }]]
     ];
+    // the last week stops where the last three days begin; those days follow, one group a day
+    var last = L.lastDays();
     plan.forEach(function (w, i) {
-      var start = new Date(ex.getTime() - (plan.length - i) * 7 * DAY), end = new Date(ex.getTime() - (plan.length - i - 1) * 7 * DAY - DAY);
-      weeks.push({ title: "Week " + (i + 1) + " (" + start.toLocaleDateString([], { day: "numeric", month: "short" }) + " – " + end.toLocaleDateString([], { day: "numeric", month: "short" }) + "): " + w[0], steps: w[1], from: start.getTime(), to: end.getTime() + DAY });
+      var lastWeek = i === plan.length - 1, start = new Date(ex.getTime() - (plan.length - i) * 7 * DAY), to = lastWeek ? last[0].from : ex.getTime() - (plan.length - i - 1) * 7 * DAY, end = new Date(lastWeek ? to - 1 : to - DAY);
+      weeks.push({ title: "Week " + (i + 1) + " (" + start.toLocaleDateString([], { day: "numeric", month: "short" }) + " – " + end.toLocaleDateString([], { day: "numeric", month: "short" }) + "): " + w[0], steps: w[1], from: start.getTime(), to: to });
     });
-    var fin = { id: "final", title: "Final exam revision", sub: "Five weeks to " + ex.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }), desc: "A week-by-week plan ending on your exam date: diagnose, revise each topic until it is Good, then sit full papers under time. Change the date on the Progress page if it moves.", groups: weeks };
+    last.forEach(function (g) { weeks.push({ title: g.title, note: g.note, steps: g.steps, from: g.from, to: g.to, nowLabel: g.nowLabel }); });
+    var fin = { id: "final", title: "Final exam revision", sub: "Five weeks to " + ex.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }), desc: "A week-by-week plan ending on your exam date: diagnose, revise each topic until it is Good, then sit full papers under time. The last three days are planned day by day. Change the date on the Progress page if it moves.", groups: weeks };
     var adv = { id: "advanced", title: "Beyond the course", sub: "Supplementary topics and harder practice", desc: "Topics that are not in the COMP 2611 lecture notes (marked Supplementary wherever they appear), plus the hardest exercises and written answers.",
       groups: [
         { title: "Supplementary lessons", steps: Object.keys(D.lessons).filter(function (k) { return D.lessons[k].supp; }).sort().map(function (id) { return { k: "lesson", id: id }; }) },

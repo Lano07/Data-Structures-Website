@@ -311,9 +311,13 @@
     var fx = LN.examDate(), fdays = daysTo(fx), goal = store.goal || {};
     if (fdays >= 0 && now - fx <= (goal.examMin || 120) * 60000) {
       var fc = h("section", "exam-card final"), redoN = CL.Papers && CL.Papers.redoQueue ? CL.Papers.redoQueue().length : 0;
+      // in the last three days: today's aim and its next step (LN.lastDays)
+      var ld = LN.lastDays ? LN.lastDays().filter(function (d) { return +now >= d.from && +now < d.to; })[0] : null, ldNext = ld ? ld.steps.filter(function (s) { return !LN.stepDone(s); })[0] : null;
       fc.innerHTML = "<h2>Your final exam " + (fdays === 0 ? "is today" : fdays === 1 ? "is tomorrow" : "is in " + fdays + " days") + '</h2><div class="when">' + esc(fx.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" })) + " at " + esc(fx.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })) + ", " + Math.round((goal.examMin || 120) / 60 * 10) / 10 + " hours. It covers the whole course. " +
         '<a href="#progress">Change the date</a> if it moves.</div>' +
-        '<div class="exam-topics"><a href="#final">Whole-course papers (90 minutes)</a>' + (redoN ? '<a href="#final">Parts to redo where you lost marks <span>' + redoN + "</span></a>" : "") + '<a href="#path-final">Week-by-week revision plan</a><a href="#diag">Find your weak spots (diagnostic)</a><a href="#exam">Whole-course mock exam</a><a href="#written">Written answers</a><a href="#exam-review">Exam technique</a></div>';
+        (ld ? '<div class="fc-today"><span class="fc-k">Today · ' + esc(ld.rel) + "</span><b>" + esc(ld.aim) + "</b><span>" + (ldNext ? "Next: " + CL.stepLinkHtml(ldNext) : "Today's steps are all done.") + '</span><a class="fc-all" href="#final">The last three days</a></div>' : "") +
+        '<div class="exam-topics"><a href="#final">Whole-course papers (90 minutes)</a>' + (redoN ? '<a href="#final">Parts to redo where you lost marks <span>' + redoN + '</span></a><a href="#lastlook">Your last look: the points you missed</a>' : "") + '<a href="#path-final">Week-by-week revision plan</a><a href="#diag">Find your weak spots (diagnostic)</a><a href="#exam">Whole-course mock exam</a><a href="#written">Written answers</a><a href="#exam-review">Exam technique</a></div>';
+      if (ld) CL.wireStepLinks(fc);
       main.appendChild(fc);
     }
 

@@ -75,6 +75,8 @@
     M.exams = listBy(L.exams, R.exams, function (x) { return String(x.date); }, "date", 40);
     M.diag = listBy(L.diag, R.diag, function (x) { return String(x.date); }, "date", 10);
     M.wr = byKey(L.wr, R.wr, newer);
+    // pages marked as read (the last look, exam technique): the later time from either device
+    if (L.read || R.read) M.read = byKey(L.read, R.read, function (x, y) { return Math.max(x || 0, y || 0); });
     if (L.examLast || R.examLast) M.examLast = ((R.examLast && R.examLast.date) || 0) > ((L.examLast && L.examLast.date) || 0) ? clone(R.examLast) : clone(L.examLast);
     if (L.g || R.g) M.g = mergeGame(L.g, R.g);
     if (L.quest || R.quest) M.quest = mergeQuest(L.quest, R.quest);

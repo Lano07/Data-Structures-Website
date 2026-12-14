@@ -283,26 +283,78 @@
     if (s.k === "cw2") { var ca = ((st.cw2 || {}).att || {})[s.paper]; return { text: "Sit Coursework Exam #2 mock paper " + s.paper + " in 90 minutes, then mark it", href: "#cw2-" + s.paper, detail: ca ? "Best: " + ca.best + "/40" : "4 questions, 40 marks" }; }
     if (s.k === "fin") { var fa = ((st.cw2 || {}).att || {})[s.paper]; return { text: "Sit Whole-course paper " + String(s.paper).replace(/^F/, "") + " in 90 minutes, then mark it", href: "#final-" + s.paper, detail: fa ? "Best: " + fa.best + "/40" : "4 questions, 40 marks, written answers" }; }
     if (s.k === "redo") {
-      var rq = CL.Papers && CL.Papers.redoQueue ? CL.Papers.redoQueue() : [], rd = (st.cw2 || {}).redo || {}, rn = Object.keys(rd).filter(function (k) { return rd[k] && rd[k].n; }).length;
-      return { text: "Redo " + (s.n || 1) + " parts of the papers where you lost marks", href: rq.length ? "#redo-" + rq[0].x.id : "#final", detail: rn + " redone so far" + (rq.length ? ", " + rq.length + " to redo (weakest topic first)" : "") };
+      var rq = CL.Papers && CL.Papers.redoQueue ? CL.Papers.redoQueue() : [], rd = (st.cw2 || {}).redo || {}, rn = Object.keys(rd).filter(function (k) { return rd[k] && rd[k].n && (rd[k].t || 0) >= (s.since || 0); }).length;
+      var toRedo = rq.length ? ", " + rq.length + " to redo (weakest topic first)" : "";
+      if (!s.since) return { text: "Redo " + (s.n || 1) + " parts of the papers where you lost marks", href: rq.length ? "#redo-" + rq[0].x.id : "#final", detail: rn + " redone so far" + toRedo };
+      var nMarked = CL.Papers && CL.Papers.weakSpots ? CL.Papers.weakSpots().n : 0;
+      return { text: "Redo " + (s.more || s.n) + (s.more ? " more" : "") + " parts where you lost marks", href: rq.length ? "#redo-" + rq[0].x.id : "#final",
+        detail: !nMarked ? "Sit and mark a paper first" : !rq.length ? "Nothing to redo: every part you have marked has full marks" : rn + " of " + s.n + " redone " + sinceText(s.since) + toRedo };
+    }
+    // the last days before the final (LN.lastDays)
+    if (s.k === "sit") {
+      var sat = LN.satSince(s.since), att = (st.cw2 || {}).att || {}, nx = CL.Papers && CL.Papers.nextFinal ? CL.Papers.nextFinal(s.since) : null;
+      var got = sat.length ? "Marked " + sinceText(s.since) + ": " + sat.map(function (pp) { var a = att[pp.id]; return "paper " + pp.id.replace(/^F/, "") + " (" + (a.last != null ? a.last : a.best) + "/" + pp.marks + ")"; }).join(", ") : "";
+      return { text: (s.n > 1 ? "Sit " + (s.n === 2 ? "a second" : "another") + " whole-course paper, then mark it" : "Sit a whole-course paper in 90 minutes, then mark it"), href: nx ? "#final-" + nx.pp.id : "#final",
+        detail: got + (nx && !LN.stepDone(s) ? (got ? ". " : "") + "Next: " + nx.text : "") };
+    }
+    if (s.k === "drill") {
+      var wt = weakestTopic(), dn = LN.countSince("q", s.since);
+      return { text: wt ? "Practise " + CL.ui.lcTitle(topicName(wt.id)) + ", your weakest topic, in the Trace Trainer: " + s.n + " questions" : "Answer " + s.n + " questions in the Trace Trainer", href: "#train", train: wt ? wt.id : "adaptive",
+        detail: dn + " answered " + sinceText(s.since) + (wt ? " · " + wt.why : "") };
+    }
+    if (s.k === "review") return { text: (s.warm ? "Warm up with " : "Review ") + s.n + " flashcards", href: "#cards", deck: "all", detail: LN.countSince("c", s.since) + " reviewed " + sinceText(s.since) };
+    if (s.k === "read") {
+      var ra = LN.readAt(s.id);
+      var RT = { lastlook: s.again ? "Look over the points you missed once more" : "Read your last look: every marking-scheme point you missed", "exam-review": "Read Exam technique: your time plan and the shape of a full-marks answer" };
+      return { text: RT[s.id] || "Read " + s.id, href: "#" + s.id, detail: ra >= s.since ? "Read " + (CL.Progress.day(ra) === CL.Progress.day() ? "today" : fmtDay(ra)) : "Mark it as read at the end of the page" };
     }
     return { text: s.k, href: "#home" };
   }
+  // "today" when a time is today, or else "since Sat, Dec 12"
+  function sinceText(t) { return CL.Progress.day(t) === CL.Progress.day() ? "today" : "since " + fmtDay(t); }
+  // the topic to practise: the weakest one in the papers marked so far, or else the one with the lowest share right in
+  // the Trace Trainer (from at least 3 recent answers)
+  function weakestTopic() {
+    var w = CL.Papers && CL.Papers.weakSpots ? CL.Papers.weakSpots() : null, t = w ? w.topics.filter(function (x) { return x.lost.length; })[0] : null;
+    if (t) return { id: t.id, why: t.got + " of " + t.of + " marks in your papers" };
+    var tm = (CL.Train ? CL.Train.topics : []).map(function (x) { return { id: x.id, m: CL.trainMastery ? CL.trainMastery(x.id) : null }; })
+      .filter(function (x) { return x.m && x.m.recent >= 3; }).sort(function (a, b) { return a.m.pct - b.m.pct; })[0];
+    return tm ? { id: tm.id, why: tm.m.pct + "% right in the Trace Trainer" } : null;
+  }
   function stepLink(si) {
     if (si.concept) return '<button type="button" class="linkbtn" data-concept="' + si.concept + '">' + esc(si.text) + "</button>";
-    return '<a href="' + si.href + '"' + (si.deck ? ' data-deck="' + si.deck + '"' : "") + (si.gym ? ' data-gym="' + si.gym + '"' : "") + ">" + esc(si.text) + "</a>";
+    return '<a href="' + si.href + '"' + (si.deck ? ' data-deck="' + si.deck + '"' : "") + (si.gym ? ' data-gym="' + si.gym + '"' : "") + (si.train ? ' data-train="' + esc(si.train) + '"' : "") + ">" + esc(si.text) + "</a>";
+  }
+  // one step of a plan, ticked when it is done, with its detail
+  function stepRow(s) {
+    var ok = LN.stepDone(s), si = stepInfo(s);
+    return '<li class="' + (ok ? "ok" : "") + '"><span class="ps-mk" aria-hidden="true">' + (ok ? "✓" : "") + '</span><span class="ps-t">' + stepLink(si) + (ok ? '<span class="sr-only"> (done)</span>' : "") + (si.detail ? '<span class="small muted">' + esc(si.detail) + "</span>" : "") + "</span></li>";
   }
   function wireStepLinks(root) {
     root.addEventListener("click", function (e) {
-      var a = e.target.closest("a[data-deck], a[data-gym], [data-concept]");
+      var a = e.target.closest("a[data-deck], a[data-gym], a[data-train], [data-concept]");
       if (!a) return;
       if (a.hasAttribute("data-concept")) { e.preventDefault(); e.stopPropagation(); CL.ui.trainConcept(a.getAttribute("data-concept")); return; }
       if (a.hasAttribute("data-deck")) { S().cardDeck = a.getAttribute("data-deck"); CL.save(); }
       if (a.hasAttribute("data-gym")) CL.ui.gymTopic(a.getAttribute("data-gym"));
+      if (a.hasAttribute("data-train")) { (S().trainPref = S().trainPref || {}).mode = a.getAttribute("data-train"); CL.save(); }
     });
   }
   CL.stepLinkHtml = function (step) { return stepLink(stepInfo(step)); };
+  CL.stepRow = stepRow;
   CL.wireStepLinks = wireStepLinks;
+  // "I have read it" at the end of a page that a plan asks you to read; the plan's step ticks off when it is pressed
+  CL.readMark = function (ui, id) {
+    var el = ui.h("div", "rd-mark");
+    function draw() {
+      var t = LN.readAt(id), today = t && CL.Progress.day(t) === CL.Progress.day();
+      el.innerHTML = today ? '<span class="rd-ok">✓ Marked as read today at ' + esc(new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })) + "</span>" :
+        '<button type="button" class="btn primary" data-read>I have read it</button><span class="small muted">' + (t ? "Last marked as read " + esc(fmtDay(t)) + ". " : "") + "Your plan's reading step ticks off when you press it.</span>";
+    }
+    el.addEventListener("click", function (e) { if (e.target.closest("[data-read]")) { LN.markRead(id); draw(); ui.toast("Marked as read."); } });
+    draw();
+    return el;
+  };
   // the next step of the chosen plan, for the home page and the dashboard
   CL.pathNext = function () {
     var st = S();
@@ -312,7 +364,9 @@
       return { text: "Coursework Exam #2 is over: switch to the final exam plan", href: "#path-final", plan: "Coursework Exam #2", step: { k: "link", text: "Coursework Exam #2 is over: switch to the final exam plan", href: "#path-final" } };
     var p = pathById(st.path);
     if (!p) return null;
-    var s = pathSteps(p).filter(function (x) { return !LN.stepDone(x); })[0];
+    // a dated plan: the first step not done in today's (or this week's) group, then the earliest step not done
+    var now = Date.now(), cur = p.groups.filter(function (g) { return g.from && now >= g.from && now < g.to; })[0];
+    var s = (cur && cur.steps.filter(function (x) { return !LN.stepDone(x); })[0]) || pathSteps(p).filter(function (x) { return !LN.stepDone(x); })[0];
     if (!s) return null;
     var si = stepInfo(s);
     return { text: si.text, href: si.concept ? "#train" : si.href, plan: p.title, step: s };
@@ -338,16 +392,12 @@
     ui.setTutor("home", "Study plan: " + pt.title, function () { return ui.progressText() + "\n\nThe student is looking at the study plan '" + pt.title + "'. Steps not done yet: " + pathSteps(pt).filter(function (s) { return !LN.stepDone(s); }).slice(0, 12).map(function (s) { return stepInfo(s).text; }).join("; ") + "."; });
     p.innerHTML = '<div class="eyebrow"><a href="#paths">Study plans</a></div><h1 class="title">' + esc(pt.title) + '</h1><p class="lede">' + esc(pt.desc) + "</p>" +
       '<div class="pg-planbar"><div class="bar"><i style="width:' + pr.pct + '%"></i></div><span>' + pr.done + " of " + plural(pr.total, "step") + " done</span>" + (mine ? '<span class="mchip m3">Your plan</span><button type="button" class="btn small ghost" data-unpick>Stop following</button>' : '<button type="button" class="btn small primary" data-pick>Make this my plan</button>') + "</div>";
-    var now = Date.now(), firstOpen = null;
+    var now = Date.now();
     pt.groups.forEach(function (g) {
       var sec = ui.h("section", "path-grp" + (g.from && now >= g.from && now < g.to ? " now" : ""));
       var done = g.steps.filter(LN.stepDone).length;
       sec.innerHTML = "<h2>" + esc(g.title) + (g.from && now >= g.from && now < g.to ? ' <span class="mchip m2">' + esc(g.nowLabel || "this week") + "</span>" : "") + ' <span class="small muted">' + done + "/" + g.steps.length + "</span></h2>" + (g.note ? '<p class="path-note">' + esc(g.note) + "</p>" : "") +
-        '<ol class="path-steps">' + g.steps.map(function (s) {
-          var ok = LN.stepDone(s), si = stepInfo(s);
-          if (!ok && !firstOpen) firstOpen = si;
-          return '<li class="' + (ok ? "ok" : "") + '"><span class="ps-mk" aria-hidden="true">' + (ok ? "✓" : "") + '</span><span class="ps-t">' + stepLink(si) + (ok ? '<span class="sr-only"> (done)</span>' : "") + (si.detail ? '<span class="small muted">' + esc(si.detail) + "</span>" : "") + "</span></li>";
-        }).join("") + "</ol>";
+        '<ol class="path-steps">' + g.steps.map(stepRow).join("") + "</ol>";
       p.appendChild(sec);
     });
     wireStepLinks(p);
