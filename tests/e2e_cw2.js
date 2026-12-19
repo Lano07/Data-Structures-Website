@@ -18,6 +18,8 @@ const wait = (pg, ms) => pg.waitForTimeout(ms);
   pg.on("pageerror", (e) => errs.push(String(e)));
   // the papers follow the outline: 4 questions, 40 marks, 9 / 11 / 10 / 7 + 3 by area
   await pg.goto(URL + "#cw2"); await wait(pg, 900);
+  // an exam date three weeks ahead, so the checks do not depend on the day they run (later checks move it)
+  await pg.evaluate(() => { const t = new Date(), e = new Date(t.getFullYear(), t.getMonth(), t.getDate() + 21), p2 = (n) => String(n).padStart(2, "0"); CL.store.goal = Object.assign(CL.store.goal || {}, { exam: e.getFullYear() + "-" + p2(e.getMonth() + 1) + "-" + p2(e.getDate()) + "T13:00" }); CL.save(); });
   const D = await pg.evaluate(() => {
     const c = CODELAB_DATA.cw2;
     return c.papers.map((p) => { const by = {}; p.questions.forEach((q) => q.parts.forEach((x) => { by[x.area] = (by[x.area] || 0) + x.marks; })); return { id: p.id, marks: p.marks, qs: p.questions.length, by }; });
@@ -224,6 +226,14 @@ const wait = (pg, ms) => pg.waitForTimeout(ms);
   const ldGone = (await pg.locator("#ld").count()) === 0;
   await pg.goto(URL + "#home"); await wait(pg, 800);
   check(ldGone && (await pg.locator(".exam-card.final").count()) === 1 && (await pg.locator(".exam-card.final .fc-today").count()) === 0, "with the exam weeks away, the last three days are not shown");
+  // after the exam: the revision page says so, the plan has ended, and the plan's next step points to the study plans
+  await setExam(-5);
+  await pg.goto(URL + "#cw2"); await wait(pg, 300);
+  await pg.goto(URL + "#final"); await wait(pg, 700);
+  const overT = await pg.locator(".cw-page").innerText();
+  check(/Your final exam has passed/.test(overT) && /This plan ended with your exam/.test(overT) && (await pg.locator("#ld").count()) === 0, "after the exam, the revision page says it has passed and that the plan has ended");
+  await pg.goto(URL + "#home"); await wait(pg, 800);
+  check(/Next on your plan: Your final exam is over: choose what to study next/.test(await pg.locator(".today").innerText()) && (await pg.locator(".exam-card.final").count()) === 0, "and the home page's next step points to the study plans instead of an old step");
   const ph = await b.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   for (const r of ["#cw2-A", "#final", "#final-F2", "#final-F4", "#path-final", "#redo-cw2-a2b", "#redo-fin-3-3c", "#lastlook"]) {
     await ph.goto(URL + r); await wait(ph, 700);
