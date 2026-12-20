@@ -144,12 +144,13 @@
   // ---------------------------------------------------------------- the final exam revision page
   CL.pages.final = { nav: "train", draw: function (ui) {
     var p = ui.page("cw-page"), h = ui.h, ex = EXAMS.final, F = ex.data(), when = LN.examDate(), d = daysTo(when);
+    var over = Date.now() > when.getTime() + ((CL.store.goal || {}).examMin || 120) * 60000;
     ui.setTutor("home", "Final exam revision", function () {
       return ui.progressText() + "\n\nThe student is on the final exam revision page. Their final exam date (set on the Progress page): " + when.toString().slice(0, 21) +
         ". It offers whole-course practice papers in the short-answer style of the coursework exams (the official format of the final may differ), the week-by-week plan, and more practice.";
     });
-    p.innerHTML = '<div class="eyebrow">Final exam revision</div><h1 class="title">' + (d < 0 ? "Your final exam has passed" : d === 0 ? "Your final exam is today" : d === 1 ? "Your final exam is tomorrow" : "Your final exam is in " + d + " days") + "</h1>" +
-      '<p class="lede"><b>' + esc(when.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" })) + ", " + esc(when.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })) + "</b>. The final covers the whole course. Everything for it is here: where you lose marks, whole-course papers, the week-by-week plan, and more practice. <a href=\"#progress\">Change the date</a> if yours is different.</p>";
+    p.innerHTML = '<div class="eyebrow">Final exam revision</div><h1 class="title">' + (over ? "Your final exam has passed" : d === 0 ? "Your final exam is today" : d === 1 ? "Your final exam is tomorrow" : "Your final exam is in " + d + " days") + "</h1>" +
+      '<p class="lede"><b>' + esc(when.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" })) + ", " + esc(when.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })) + "</b>. " + (over ? "The papers, your marks and your last look stay here if you need them again, for a resit or a later course that builds on this one. " : "The final covers the whole course. Everything for it is here: where you lose marks, whole-course papers, the week-by-week plan, and more practice. ") + "<a href=\"#progress\">Change the date</a> if yours is different.</p>";
     var ld = lastDaysCard(ui);
     if (ld) p.appendChild(ld);
     p.appendChild(weakCard(ui));
@@ -172,7 +173,8 @@
     var pl = h("section", "cw-card");
     pl.innerHTML = "<h2>The week-by-week plan</h2><p>Five weeks ending on your exam date: find your weak spots, revise each topic until it is Good, then sit full papers under time. The last three days are planned day by day. Every step ticks itself off as you work.</p>" +
       (path ? '<div class="pg-planbar"><div class="bar"><i style="width:' + (pt ? Math.round(100 * pd / pt) : 0) + '%"></i></div><span>' + pd + " of " + pt + " steps done</span></div>" : "") +
-      '<div class="btns"><a class="btn blue" href="#path-final">Open the plan</a>' + (CL.store.path === "final" ? "" : '<button type="button" class="btn" data-pick>Make it my plan</button>') + "</div>";
+      (over ? '<p class="small muted">This plan ended with your exam.</p><div class="btns"><a class="btn blue" href="#path-final">Open the plan</a><a class="btn" href="#paths">Other study plans</a></div>' :
+      '<div class="btns"><a class="btn blue" href="#path-final">Open the plan</a>' + (CL.store.path === "final" ? "" : '<button type="button" class="btn" data-pick>Make it my plan</button>') + "</div>");
     pl.addEventListener("click", function (e) { if (e.target.closest("[data-pick]")) { CL.store.path = "final"; CL.save(); ui.toast("Plan chosen. Its next step shows on the home page."); ui.route(); } });
     p.appendChild(pl);
     var more = h("section", "cw-card");

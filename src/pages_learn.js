@@ -362,6 +362,10 @@
     // the Coursework Exam #2 plan ends with the exam: after it, point to the final exam plan
     if (st.path === "cw2" && CL.CW2 && Date.now() > CL.CW2.when.getTime() + CL.CW2.minutes * 60000)
       return { text: "Coursework Exam #2 is over: switch to the final exam plan", href: "#path-final", plan: "Coursework Exam #2", step: { k: "link", text: "Coursework Exam #2 is over: switch to the final exam plan", href: "#path-final" } };
+    // the final exam plan ends with the exam: after it, point to the study plans instead of an old step
+    var fx = LN.examDate();
+    if (st.path === "final" && Date.now() > fx.getTime() + ((st.goal || {}).examMin || 120) * 60000)
+      return { text: "Your final exam is over: choose what to study next", href: "#paths", plan: "Final exam revision", step: { k: "link", text: "Your final exam is over: choose what to study next", href: "#paths" } };
     var p = pathById(st.path);
     if (!p) return null;
     // a dated plan: the first step not done in today's (or this week's) group, then the earliest step not done
